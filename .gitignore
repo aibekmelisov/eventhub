@@ -1,2 +1,5 @@
 .idea/
 *.iml
+*.db
+*.db-wal
+*.db-shm

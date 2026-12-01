@@ -12,7 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 // Тесты работают со своим файлом базы, чтобы не трогать eventhub.db разработчика.
 @SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc //поддельный браузер , отправляет запросы прямо в приложение
 class EventHubApplicationTests {
 
 	@Autowired

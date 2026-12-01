@@ -7,7 +7,13 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class EventHubApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(EventHubApplication.class, args);
+		SpringApplication.run(EventHubApplication.class, args); //передаем главный класс с чего начинать
 	}
 
 }
+
+
+
+//@SpringBootApplication  =  @Configuration
+//                         + @EnableAutoConfiguration
+//                         + @ComponentScan

@@ -20,4 +20,4 @@ jobs:
           cache: maven
 
       - name: Сборка и тесты
-        run: ./mvnw -B verify
+        run: ./mvnw -B verify # фаза , пакетный реж
