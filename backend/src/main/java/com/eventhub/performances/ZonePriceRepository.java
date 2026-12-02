@@ -24,4 +24,12 @@ public interface ZonePriceRepository extends JpaRepository<ZonePrice, ZonePriceI
 	@Query("delete from ZonePrice zp where zp.performance.id = :performanceId")
 	void deleteByPerformanceId(UUID performanceId);
 
+	/** Все цены, связанные с залом: цены его показов и цены по его зонам. Первый шаг удаления зала. */
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			delete from ZonePrice zp
+			where zp.performance.id in (select p.id from Performance p where p.venue.id = :venueId)
+			   or zp.zone.id in (select z.id from SeatingZone z where z.venue.id = :venueId)""")
+	void deleteByVenueId(UUID venueId);
+
 }

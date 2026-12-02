@@ -1,5 +1,7 @@
 package com.eventhub.auth;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,5 +25,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 	@Transactional(propagation = Propagation.SUPPORTS)
 	@Query("select u from User u where u.id = :id")
 	Optional<User> findForSession(UUID id);
+
+	Page<User> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+	Page<User> findByRoleOrderByCreatedAtDesc(Role role, Pageable pageable);
 
 }

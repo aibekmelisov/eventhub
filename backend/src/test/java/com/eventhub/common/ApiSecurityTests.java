@@ -90,8 +90,11 @@ class ApiSecurityTests {
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
-		// Администратор проходит проверку роли; самого адреса пока нет, поэтому 404 — тоже в нашем формате.
-		mvc.perform(get("/api/admin/users").cookie(sessionFor(ADMIN)))
+		// Администратор проходит проверку роли.
+		mvc.perform(get("/api/admin/users").cookie(sessionFor(ADMIN))).andExpect(status().isOk());
+
+		// Несуществующий адрес за проверкой роли — 404, тоже в нашем формате.
+		mvc.perform(get("/api/admin/no-such-page").cookie(sessionFor(ADMIN)))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 	}

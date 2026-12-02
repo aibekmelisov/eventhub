@@ -43,4 +43,15 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 			from Ticket t where t.performance.id in :performanceIds group by t.performance.id""")
 	List<Object[]> countByPerformanceIds(Collection<UUID> performanceIds);
 
+	/** «Есть билеты» у места — любой билет, в том числе отменённый: он хранит историю и ссылается на место. */
+	boolean existsBySeatId(UUID seatId);
+
+	/** Есть ли хоть один билет (любой) на показы этого зала или на его места. */
+	@Query("select count(t) > 0 from Ticket t where t.performance.venue.id = :venueId or t.seat.venue.id = :venueId")
+	boolean existsByVenueId(UUID venueId);
+
+	/** Места этих залов, на которые есть хоть один билет (любой). */
+	@Query("select distinct t.seat.id from Ticket t where t.seat.venue.id in :venueIds")
+	Set<UUID> findSeatIdsWithTickets(Collection<UUID> venueIds);
+
 }

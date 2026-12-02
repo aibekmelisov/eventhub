@@ -111,6 +111,16 @@ public class BookingFixtures {
 		return sessionFor(customer.getId());
 	}
 
+	/** Пользователь теста: id (например, чтобы сменить ему роль) и cookie его сессии. */
+	public record TestUser(UUID id, Cookie session) {
+	}
+
+	public TestUser newUser(Role role) {
+		User user = users.save(new User("Test " + role, role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.com",
+				passwordHash, role));
+		return new TestUser(user.getId(), sessionFor(user.getId()));
+	}
+
 	/** Новый организатор: его список событий не засорён событиями прошлых прогонов. */
 	public Cookie newOrganizer() {
 		User organizer = users.save(new User("Organizer Test", "organizer-" + UUID.randomUUID() + "@example.com",
