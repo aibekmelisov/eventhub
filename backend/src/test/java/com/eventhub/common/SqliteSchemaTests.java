@@ -110,6 +110,42 @@ class SqliteSchemaTests {
 				.hasMessageContaining("FOREIGN KEY constraint failed");
 	}
 
+	@Test
+	void failedBeginDoesNotLeaveConnectionHalfOpen() throws SQLException {
+		try (Connection victim = dataSource.getConnection()) {
+			try (Connection holder = dataSource.getConnection()) {
+				holder.setAutoCommit(false); // BEGIN IMMEDIATE: запись захвачена
+				setBusyTimeout(victim, 100);
+				try {
+					// База занята: BEGIN IMMEDIATE второго соединения падает.
+					assertThatThrownBy(() -> victim.setAutoCommit(false)).hasMessageContaining("SQLITE_BUSY");
+				}
+				finally {
+					setBusyTimeout(victim, 5000);
+					holder.rollback();
+				}
+			} // holder возвращается в пул и отпускает запись
+
+			// Соединение не «полуоткрыто»: автокоммит включён, и следующий BEGIN IMMEDIATE действительно захватывает запись.
+			// Без SqliteConfig.withSafeBegin драйвер считал бы, что транзакция уже идёт, и BEGIN бы не выполнялся.
+			assertThat(victim.getAutoCommit()).isTrue();
+			victim.setAutoCommit(false);
+			try (Connection other = dataSource.getConnection()) {
+				assertThat(canStartWriting(other)).isFalse();
+			}
+			finally {
+				victim.rollback();
+				victim.setAutoCommit(true);
+			}
+		}
+	}
+
+	private static void setBusyTimeout(Connection connection, int millis) throws SQLException {
+		try (Statement statement = connection.createStatement()) {
+			statement.execute("PRAGMA busy_timeout = " + millis);
+		}
+	}
+
 	// Пробует начать запись с коротким ожиданием; соединение возвращается в пул с исходным busy_timeout.
 	private static boolean canStartWriting(Connection connection) throws SQLException {
 		try (Statement statement = connection.createStatement()) {

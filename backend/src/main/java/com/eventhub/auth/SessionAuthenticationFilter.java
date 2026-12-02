@@ -36,7 +36,7 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
 			throws ServletException, IOException {
 		Cookie cookie = WebUtils.getCookie(request, SessionCookies.NAME);
 		if (cookie != null && !cookie.getValue().isEmpty()) {
-			tokens.verify(cookie.getValue()).flatMap(users::findById).ifPresent(user -> {
+			tokens.verify(cookie.getValue()).flatMap(users::findForSession).ifPresent(user -> {
 				var authentication = UsernamePasswordAuthenticationToken.authenticated(CurrentUser.of(user), null,
 						List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
 				SecurityContext context = SecurityContextHolder.createEmptyContext();

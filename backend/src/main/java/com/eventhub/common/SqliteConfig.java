@@ -1,6 +1,9 @@
 package com.eventhub.common;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -48,6 +51,12 @@ public class SqliteConfig {
 				registerCasefold(connection);
 				return connection;
 			}
+
+			// Пул (Hikari) берёт соединения через этот метод.
+			@Override
+			public Connection getConnection() throws SQLException {
+				return withSafeBegin(getConnection(null, null));
+			}
 		};
 		sqlite.setUrl(url);
 
@@ -76,6 +85,32 @@ public class SqliteConfig {
 				}
 			}
 		}, 1, Function.FLAG_DETERMINISTIC);
+	}
+
+	/**
+	 * Соединение, которое не остаётся «полуоткрытым» после неудачного {@code BEGIN IMMEDIATE}.
+	 * <p>
+	 * Драйвер sqlite-jdbc в {@code setAutoCommit(false)} сначала запоминает «автокоммит выключен», а потом выполняет
+	 * {@code BEGIN IMMEDIATE}. Если база занята дольше busy_timeout, BEGIN падает, но драйвер уже считает,
+	 * что транзакция идёт. Такое соединение возвращается в пул, и следующая транзакция на нём не выполнит
+	 * {@code BEGIN IMMEDIATE} (Hibernate видит, что автокоммит уже выключен): бронь пойдёт без блокировки записи,
+	 * а откат упадёт с «no transaction is active». Обёртка возвращает драйверу прежнее состояние.
+	 */
+	static Connection withSafeBegin(SQLiteConnection connection) {
+		InvocationHandler handler = (proxy, method, args) -> {
+			try {
+				return method.invoke(connection, args);
+			}
+			catch (InvocationTargetException e) {
+				boolean failedBegin = method.getName().equals("setAutoCommit") && Boolean.FALSE.equals(args[0]);
+				if (failedBegin && !connection.getConnectionConfig().isAutoCommit()) {
+					connection.getConnectionConfig().setAutoCommit(true);
+				}
+				throw e.getCause();
+			}
+		};
+		return (Connection) Proxy.newProxyInstance(SqliteConfig.class.getClassLoader(), new Class<?>[] {Connection.class},
+				handler);
 	}
 
 	/** То же приведение регистра в Java: им готовят строку поиска перед сравнением с {@code casefold(...)} в SQL. */

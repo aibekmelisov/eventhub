@@ -6,6 +6,7 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -94,6 +95,13 @@ public class ApiExceptionHandler {
 			if (status != null && status.is4xxClientError()) {
 				return error(status, codeFor(status), status.getReasonPhrase(), null, request);
 			}
+		}
+		// База занята дольше busy_timeout: запрос можно просто повторить. Это не сбой сервера, поэтому не 500.
+		if (DatabaseErrors.isBusy(e)) {
+			log.warn("Database busy, requestId={}: {}", RequestIdFilter.of(request), e.getMessage());
+			return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+					.header(HttpHeaders.RETRY_AFTER, "1")
+					.body(new ApiError("SERVER_BUSY", "The server is busy. Please try again.", null, RequestIdFilter.of(request)));
 		}
 		// Непредвиденная ошибка: стек только в логе, клиенту — только requestId (раздел 8).
 		log.error("Unexpected error, requestId={}", RequestIdFilter.of(request), e);
