@@ -80,7 +80,10 @@ class AuthApiTests {
 		mvc.perform(registration("A", "not-an-email", "short"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-				.andExpect(jsonPath("$.details.fields[*].field", containsInAnyOrder("name", "email", "password")));
+				.andExpect(jsonPath("$.details.fields[*].field", containsInAnyOrder("name", "email", "password")))
+				// Интерфейс выводит этот текст под полем пароля, поэтому он свой, а не «between 8 and 2147483647».
+				.andExpect(jsonPath("$.details.fields[?(@.field == 'password')].message",
+						contains("must be at least 8 characters long")));
 
 		// 37 кириллических букв — это 74 байта: по числу символов пароль проходит, но для BCrypt он длиннее 72 байт.
 		mvc.perform(registration("Anna", uniqueEmail(), "я".repeat(37)))
