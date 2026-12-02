@@ -58,6 +58,7 @@ class BookingFixtures {
 	private final PerformanceRepository performances;
 	private final ZonePriceRepository zonePrices;
 	private final UserRepository users;
+	private final BookingRepository bookings;
 	private final SessionTokens tokens;
 	private final JdbcTemplate jdbc;
 
@@ -72,6 +73,7 @@ class BookingFixtures {
 		performances = context.getBean(PerformanceRepository.class);
 		zonePrices = context.getBean(ZonePriceRepository.class);
 		users = context.getBean(UserRepository.class);
+		bookings = context.getBean(BookingRepository.class);
 		tokens = context.getBean(SessionTokens.class);
 		jdbc = context.getBean(JdbcTemplate.class);
 		passwordHash = context.getBean(PasswordEncoder.class).encode("not-used-in-booking-tests");
@@ -118,6 +120,31 @@ class BookingFixtures {
 		Event stored = events.findById(event.getId()).orElseThrow();
 		stored.setHiddenByAdmin(true);
 		events.save(stored);
+	}
+
+	/**
+	 * Перенести показ во времени, например в прошлое: через API начавшийся показ не забронировать,
+	 * поэтому тесты сначала бронируют, потом переносят. Через репозиторий, а не сырым SQL:
+	 * время в базе — строгий текст ISO-8601, его формат держит конвертер.
+	 */
+	void reschedule(Performance performance, Instant startsAt) {
+		Performance stored = performances.findById(performance.getId()).orElseThrow();
+		stored.setStartsAt(startsAt);
+		performances.save(stored);
+	}
+
+	BookingStatus bookingStatus(String reference) {
+		return bookings.findByReference(reference).orElseThrow().getStatus();
+	}
+
+	Instant cancelledAt(String reference) {
+		return bookings.findByReference(reference).orElseThrow().getCancelledAt();
+	}
+
+	void setCancelledAt(String reference, Instant cancelledAt) {
+		Booking booking = bookings.findByReference(reference).orElseThrow();
+		booking.setCancelledAt(cancelledAt);
+		bookings.save(booking);
 	}
 
 	int activeTickets(Performance performance, Seat seat) {

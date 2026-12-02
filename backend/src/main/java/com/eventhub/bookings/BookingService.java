@@ -1,6 +1,8 @@
 package com.eventhub.bookings;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -11,6 +13,7 @@ import java.util.stream.Collectors;
 import com.eventhub.auth.UserRepository;
 import com.eventhub.common.ApiException;
 import com.eventhub.common.DatabaseErrors;
+import com.eventhub.common.PageResponse;
 import com.eventhub.performances.Performance;
 import com.eventhub.performances.PerformanceRepository;
 import com.eventhub.performances.Seat;
@@ -18,14 +21,18 @@ import com.eventhub.performances.SeatRepository;
 import com.eventhub.performances.ZonePrice;
 import com.eventhub.performances.ZonePriceRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Бронирование по шагам раздела 6. Шаги 1–2 (роль и тело запроса) проверяются до этого класса:
- * правилами Spring Security и Bean Validation. Шаги 3–9 — в методе {@link #book}.
+ * Бронирования покупателя (разделы 5 и 6): создание, «Мои бронирования», просмотр и отмена.
+ * В {@link #book} шаги 1–2 (роль и тело запроса) проверяются до этого класса — правилами Spring Security
+ * и Bean Validation, — а шаги 3–9 — в самом методе.
  */
 @Service
 public class BookingService {
@@ -129,6 +136,67 @@ public class BookingService {
 			throw e;
 		}
 		return BookingResponse.of(booking, created);
+	}
+
+	/** «Мои бронирования»: одна вкладка, страницами (раздел 5). «Сейчас» — из бина {@link Clock}, как в каталоге. */
+	@Transactional(readOnly = true)
+	@PreAuthorize("hasRole('CUSTOMER')")
+	public PageResponse<BookingSummary> list(UUID customerId, BookingScope scope, int page, int limit) {
+		Pageable pageable = PageRequest.of(page - 1, limit);
+		Page<Booking> found = switch (scope) {
+			case UPCOMING -> bookings.findUpcoming(customerId, clock.instant(), pageable);
+			case PAST -> bookings.findPast(customerId, clock.instant(), pageable);
+			case CANCELLED -> bookings.findCancelled(customerId, pageable);
+		};
+		Map<UUID, Long> ticketCounts = found.isEmpty() ? Map.of()
+				: tickets.countByBookingIds(found.map(Booking::getId).toList()).stream()
+						.collect(Collectors.toMap(row -> (UUID) row[0], row -> (Long) row[1]));
+		List<BookingSummary> items = found.stream()
+				.map(booking -> BookingSummary.of(booking, ticketCounts.getOrDefault(booking.getId(), 0L).intValue()))
+				.toList();
+		return new PageResponse<>(items, found.getTotalElements(), page, limit);
+	}
+
+	/** Бронь покупателя. Чужая бронь — 404, как несуществующая: так не видно, что она есть (раздел 5). */
+	@Transactional(readOnly = true)
+	@PreAuthorize("hasRole('CUSTOMER')")
+	public BookingResponse get(UUID customerId, String reference) {
+		Booking booking = owned(customerId, reference);
+		return BookingResponse.of(booking, tickets.findWithSeats(booking.getId()));
+	}
+
+	/**
+	 * Отмена брони целиком (раздел 6, «Отмена бронирования») в транзакции IMMEDIATE. Повторная отмена безопасна:
+	 * 200 с текущим состоянием, {@code cancelled_at} не меняется. Места освобождаются сразу: карта считает занятость
+	 * только по активным билетам.
+	 */
+	@Transactional
+	@PreAuthorize("hasRole('CUSTOMER')")
+	public BookingResponse cancel(UUID customerId, String reference) {
+		// Шаги 1–2: бронь ищется среди броней этого покупателя, уже внутри транзакции.
+		Booking booking = owned(customerId, reference);
+		List<Ticket> bookingTickets = tickets.findWithSeats(booking.getId());
+		// Шаг 3: уже отменена — ничего не меняем. Проверка до шага 4, чтобы повтор после начала показа тоже дал 200.
+		if (booking.getStatus() == BookingStatus.CANCELLED) {
+			return BookingResponse.of(booking, bookingTickets);
+		}
+		// Шаг 4: после начала показа отменить нельзя.
+		// До секунды, как хранится в базе: иначе ответ на отмену показал бы доли секунды, а просмотр — уже без них.
+		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+		if (!booking.getPerformance().getStartsAt().isAfter(now)) {
+			throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "PERFORMANCE_STARTED",
+					"This performance has already started");
+		}
+		// Шаг 5: бронь и все её билеты — CANCELLED. Шаг 6 — фиксация при выходе из метода.
+		booking.setStatus(BookingStatus.CANCELLED);
+		booking.setCancelledAt(now);
+		bookingTickets.forEach(ticket -> ticket.setStatus(TicketStatus.CANCELLED));
+		return BookingResponse.of(booking, bookingTickets);
+	}
+
+	private Booking owned(UUID customerId, String reference) {
+		return bookings.findOwned(reference, customerId)
+				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Booking not found"));
 	}
 
 	private static ApiException seatUnavailable(List<UUID> seatIds) {
