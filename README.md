@@ -50,6 +50,20 @@ java -jar target/eventhub-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
 
 В IntelliJ IDEA: открыть папку `backend` как Maven-проект и запустить класс `com.eventhub.EventHubApplication`, указав в конфигурации запуска Active profiles: `dev`.
 
+### Интерфейс в режиме разработки
+
+Нужен Node.js 24 LTS (Vite требует не ниже 20.19 или 22.12). Сервер должен работать на `localhost:8080`.
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Интерфейс открывается на `http://localhost:5173`. Запросы `/api` Vite пересылает на `http://localhost:8080`, поэтому браузер видит один адрес и cookie сессии работает без CORS. В `vite.config.ts` у прокси намеренно нет `changeOrigin`: с ним заголовок `Host` стал бы `localhost:8080`, `Origin` остался бы `localhost:5173`, и сервер отклонил бы вход с 403 (защита от CSRF, раздел 8 дизайна).
+
+Проверки интерфейса: `npm run build` (типы TypeScript и сборка) и `npm run lint`.
+
 ## Учётные записи
 
 При первом запуске `data.sql` создаёт три учебные учётные записи, по одной на каждую роль:
