@@ -1,5 +1,6 @@
 package com.eventhub.performances;
 
+import java.util.Comparator;
 import java.util.UUID;
 
 import com.eventhub.common.TimestampedEntity;
@@ -20,6 +21,13 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "seats")
 public class Seat extends TimestampedEntity {
+
+	/** Порядок карты мест: зона, ряд (сначала по длине подписи, чтобы «2» шёл раньше «10»), номер. */
+	public static final Comparator<Seat> MAP_ORDER = Comparator
+			.comparingInt((Seat seat) -> seat.getZone().getSortOrder())
+			.thenComparingInt(seat -> seat.getRowLabel().length())
+			.thenComparing(Seat::getRowLabel)
+			.thenComparingInt(Seat::getSeatNumber);
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)

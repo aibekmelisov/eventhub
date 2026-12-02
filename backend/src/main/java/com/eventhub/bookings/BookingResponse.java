@@ -20,12 +20,8 @@ public record BookingResponse(String reference, BookingStatus status, EventRef e
 
 	public static final String CURRENCY = "EUR";
 
-	/** Билеты по порядку карты мест: зона, ряд (сначала по длине подписи), номер. */
-	private static final Comparator<Ticket> SEAT_ORDER = Comparator
-			.comparingInt((Ticket ticket) -> ticket.getSeat().getZone().getSortOrder())
-			.thenComparingInt(ticket -> ticket.getSeat().getRowLabel().length())
-			.thenComparing(ticket -> ticket.getSeat().getRowLabel())
-			.thenComparingInt(ticket -> ticket.getSeat().getSeatNumber());
+	/** Билеты по порядку карты мест: зона, ряд, номер. */
+	private static final Comparator<Ticket> SEAT_ORDER = Comparator.comparing(Ticket::getSeat, Seat.MAP_ORDER);
 
 	public record TicketView(UUID id, UUID seatId, String row, int number, String zone, int priceCents) {
 

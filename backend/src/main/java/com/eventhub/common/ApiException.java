@@ -1,5 +1,8 @@
 package com.eventhub.common;
 
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 
 /**
@@ -23,6 +26,12 @@ public class ApiException extends RuntimeException {
 		this.status = status;
 		this.code = code;
 		this.details = details;
+	}
+
+	/** 400 {@code VALIDATION_FAILED} с одним неверным полем — в том же виде, что ошибки Bean Validation. */
+	public static ApiException invalidField(String field, String message) {
+		return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields are invalid",
+				Map.of("fields", List.of(new ApiExceptionHandler.InvalidField(field, message))));
 	}
 
 	public HttpStatus getStatus() {

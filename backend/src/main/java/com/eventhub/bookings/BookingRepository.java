@@ -1,6 +1,7 @@
 package com.eventhub.bookings;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,6 +19,10 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 	boolean existsByReference(String reference);
 
 	Optional<Booking> findByReference(String reference);
+
+	/** Все брони показа вместе с покупателем, старые сначала: продажи в кабинете организатора. */
+	@Query("select b from Booking b join fetch b.customer where b.performance.id = :performanceId order by b.createdAt, b.reference")
+	List<Booking> findByPerformanceWithCustomer(UUID performanceId);
 
 	/** Бронь покупателя по референсу, сразу с показом, событием и залом. */
 	@Query("""
