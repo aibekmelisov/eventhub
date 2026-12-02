@@ -11,7 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /** Зал (таблица {@code venues}). */
-@Entity
+@Entity //класс связан с табл
 @Table(name = "venues")
 public class Venue extends TimestampedEntity {
 

@@ -114,4 +114,9 @@ public class Event extends TimestampedEntity {
 		this.hiddenByAdmin = hiddenByAdmin;
 	}
 
+	/** Видно ли событие покупателям: опубликовано и не скрыто администратором (раздел 6). */
+	public boolean isVisibleInCatalog() {
+		return published && !hiddenByAdmin;
+	}
+
 }

@@ -2,13 +2,16 @@ package com.eventhub.common;
 
 import java.sql.SQLException;
 
+import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.community.dialect.SQLiteDialect;
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.hibernate.exception.spi.SQLExceptionConversionDelegate;
+import org.hibernate.type.StandardBasicTypes;
 
 /**
- * Диалект SQLite из {@code hibernate-community-dialects}, который распознаёт нарушения ограничений базы.
+ * Диалект SQLite из {@code hibernate-community-dialects}: распознаёт нарушения ограничений базы
+ * и знает функцию {@code casefold} для поиска без учёта регистра на любом алфавите.
  * <p>
  * Стандартный диалект (версия 7.4) не знает код ошибки {@code SQLITE_CONSTRAINT} (19). Без этого класса
  * нарушение уникального индекса или внешнего ключа превращается в общую ошибку JDBC, а в Spring — в
@@ -20,6 +23,14 @@ public class EventHubSQLiteDialect extends SQLiteDialect {
 
 	/** Код SQLite для любого нарушения ограничения; драйвер sqlite-jdbc отдаёт его в {@code SQLException.getErrorCode()}. */
 	private static final int SQLITE_CONSTRAINT = 19;
+
+	/** Делает SQL-функцию {@code casefold(x)} из {@link SqliteConfig} доступной в JPQL как {@code casefold(...)}. */
+	@Override
+	public void initializeFunctionRegistry(FunctionContributions functionContributions) {
+		super.initializeFunctionRegistry(functionContributions);
+		functionContributions.getFunctionRegistry().registerPattern(SqliteConfig.CASEFOLD, SqliteConfig.CASEFOLD + "(?1)",
+				functionContributions.getTypeConfiguration().getBasicTypeRegistry().resolve(StandardBasicTypes.STRING));
+	}
 
 	@Override
 	public SQLExceptionConversionDelegate buildSQLExceptionConversionDelegate() {

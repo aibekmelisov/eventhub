@@ -22,10 +22,14 @@ EventHub — веб-приложение для поиска событий и �
 
 ```bash
 cd backend
-./mvnw spring-boot:run        # Windows: mvnw.cmd spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev        # Windows: mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
+Профиль `dev` нужен для секрета подписи сессий: в нём используется учебный секрет из `application-dev.properties`. Без профиля сервер ждёт переменную окружения `APP_JWT_SECRET` (случайная строка не короче 32 символов) и без неё не стартует.
+
 Сервер стартует на `http://localhost:8080`. При первом запуске создаётся файл базы `data/eventhub.db` (путь считается от папки, из которой запущен сервер), а в него записываются схема из `schema.sql` и начальные данные из `data.sql`.
+
+В профиле `dev` документация API открыта в Swagger UI: `http://localhost:8080/swagger-ui.html`. Без профиля `dev` (на демо-сервере) она выключена и закрыта.
 
 Проверка, что сервер работает:
 
@@ -39,10 +43,12 @@ curl http://localhost:8080/actuator/health
 ```bash
 cd backend
 ./mvnw package
-java -jar target/eventhub-0.0.1-SNAPSHOT.jar
+java -jar target/eventhub-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
 ```
 
-В IntelliJ IDEA: открыть папку `backend` как Maven-проект и запустить класс `com.eventhub.EventHubApplication`.
+На демо-сервере профиль `dev` не используется: секрет задаётся переменной `APP_JWT_SECRET` (раздел 9 дизайна).
+
+В IntelliJ IDEA: открыть папку `backend` как Maven-проект и запустить класс `com.eventhub.EventHubApplication`, указав в конфигурации запуска Active profiles: `dev`.
 
 ## Учётные записи
 
@@ -69,7 +75,7 @@ cd backend
 ./mvnw verify                 # Windows: mvnw.cmd verify
 ```
 
-Команда компилирует код, запускает тесты и собирает JAR. Тесты используют отдельный файл базы `target/eventhub_test.db` и не трогают `data/eventhub.db`. Отчёты лежат в `backend/target/surefire-reports`.
+Команда компилирует код, запускает тесты и собирает JAR. Тесты используют отдельный файл базы `target/eventhub_test.db` и не трогают `data/eventhub.db`. Секрет сессий для тестов лежит в `src/test/resources/config/application.properties`, поэтому ни профиль, ни переменные окружения не нужны — ни локально, ни в CI. Отчёты лежат в `backend/target/surefire-reports`.
 
 Те же тесты запускает GitHub Actions при каждом push и pull request (`.github/workflows/ci.yml`).
 
