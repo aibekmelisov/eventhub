@@ -75,3 +75,21 @@ export function SelectField({ label, hint, error, className, children, ...select
     </FieldFrame>
   )
 }
+
+type TextAreaFieldProps = ComponentProps<'textarea'> & { label: string; hint?: string; error?: string }
+
+export function TextAreaField({ label, hint, error, className, ...textarea }: TextAreaFieldProps) {
+  const id = useId()
+  return (
+    <FieldFrame id={id} label={label} hint={hint} error={error} className={className}>
+      <textarea
+        id={id}
+        rows={4}
+        {...textarea}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, hint, error)}
+        className={`${controlClass} ${error ? 'border-red-600' : 'border-slate-300'}`}
+      />
+    </FieldFrame>
+  )
+}

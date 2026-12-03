@@ -10,13 +10,14 @@ export function Layout() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <nav className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3 sm:gap-6" aria-label="Main">
+        <nav className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:gap-x-6" aria-label="Main">
           <NavLink to="/events" className="text-lg font-bold">
             EventHub
           </NavLink>
-          <NavLink to="/events" className={linkClass}>
+          <NavLink to="/events" end className={linkClass}>
             Events
           </NavLink>
+          <RoleLinks />
           <div className="ml-auto flex min-w-0 items-center gap-4">
             <AccountLinks />
           </div>
@@ -31,6 +32,41 @@ export function Layout() {
   )
 }
 
+/** Ссылки кабинетов по роли. Только удобство: права проверяет сервер (раздел 7). */
+function RoleLinks() {
+  const me = useMe()
+  switch (me.data?.role) {
+    case 'CUSTOMER':
+      return (
+        <NavLink to="/bookings" className={linkClass}>
+          My bookings
+        </NavLink>
+      )
+    case 'ORGANIZER':
+      return (
+        <NavLink to="/organizer" className={linkClass}>
+          My events
+        </NavLink>
+      )
+    case 'ADMIN':
+      return (
+        <>
+          <NavLink to="/admin/venues" className={linkClass}>
+            Venues
+          </NavLink>
+          <NavLink to="/admin/events" className={linkClass}>
+            All events
+          </NavLink>
+          <NavLink to="/admin/users" className={linkClass}>
+            Users
+          </NavLink>
+        </>
+      )
+    default:
+      return null
+  }
+}
+
 /** Гость: Log in и Register. Вошедший: имя и Log out. Пока GET /api/me не ответил — ничего, чтобы шапка не мигала. */
 function AccountLinks() {
   const location = useLocation()
@@ -40,9 +76,9 @@ function AccountLinks() {
   if (me.data) {
     return (
       <>
-        <span className="truncate text-slate-700" title={me.data.email}>
+        <NavLink to="/profile" className={(state) => `truncate ${linkClass(state)}`} title={me.data.email}>
           {me.data.name}
-        </span>
+        </NavLink>
         <button
           type="button"
           onClick={() => logoutMutation.mutate()}

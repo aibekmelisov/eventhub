@@ -59,3 +59,197 @@ export interface PageResponse<T> {
 export interface ItemsResponse<T> {
   items: T[]
 }
+
+/** Ссылка на событие в ответах показа и брони. */
+export interface EventRef {
+  id: string
+  title: string
+  category: EventCategory
+}
+
+/** GET /api/events/{id}: событие и его будущие показы. */
+export interface EventDetails {
+  id: string
+  title: string
+  category: EventCategory
+  description: string | null
+  imageUrl: string | null
+  performances: PerformanceSummary[]
+}
+
+/** Зона зала и цена на этот показ в центах; null — цена не задана, места зоны не продаются. */
+export interface ZoneWithPrice {
+  id: string
+  name: string
+  sortOrder: number
+  priceCents: number | null
+}
+
+/** GET /api/performances/{id}. */
+export interface PerformanceDetails {
+  id: string
+  startsAt: string
+  event: EventRef
+  venue: VenueSummary
+  zones: ZoneWithPrice[]
+}
+
+export type SeatStatus = 'AVAILABLE' | 'BOOKED'
+
+/** Место на карте показа: GET /api/performances/{id}/seats. */
+export interface SeatView {
+  id: string
+  row: string
+  number: number
+  zoneId: string
+  status: SeatStatus
+}
+
+export type BookingStatus = 'CONFIRMED' | 'CANCELLED'
+
+export interface TicketView {
+  id: string
+  seatId: string
+  row: string
+  number: number
+  zone: string
+  priceCents: number
+}
+
+/** Бронь целиком: ответ на создание, просмотр и отмену. */
+export interface BookingResponse {
+  reference: string
+  status: BookingStatus
+  event: EventRef
+  performanceId: string
+  startsAt: string
+  venue: VenueSummary
+  totalCents: number
+  currency: string
+  tickets: TicketView[]
+  createdAt: string
+  cancelledAt: string | null
+}
+
+/** Бронь в списке «Мои бронирования». */
+export interface BookingSummary {
+  reference: string
+  status: BookingStatus
+  event: EventRef
+  performanceId: string
+  startsAt: string
+  venue: VenueSummary
+  ticketCount: number
+  totalCents: number
+  currency: string
+}
+
+export const BOOKING_SCOPES = ['upcoming', 'past', 'cancelled'] as const
+
+export type BookingScope = (typeof BOOKING_SCOPES)[number]
+
+/** Цена зоны в кабинете организатора; null — не задана. */
+export interface ZonePriceView {
+  zoneId: string
+  name: string
+  sortOrder: number
+  priceCents: number | null
+}
+
+export interface OrganizerPerformanceView {
+  id: string
+  startsAt: string
+  venue: VenueSummary
+  zones: ZonePriceView[]
+  ticketsSold: number
+  /** Есть хоть один билет, даже отменённый: тогда показ нельзя перенести, сменить зал или удалить. */
+  hasTickets: boolean
+}
+
+export interface OrganizerEventView {
+  id: string
+  title: string
+  category: EventCategory
+  description: string | null
+  imageUrl: string | null
+  published: boolean
+  hiddenByAdmin: boolean
+  createdAt: string
+  performances: OrganizerPerformanceView[]
+}
+
+export interface SoldSeat {
+  row: string
+  number: number
+  zone: string
+  priceCents: number
+}
+
+export interface Sale {
+  reference: string
+  status: BookingStatus
+  customerName: string
+  totalCents: number
+  createdAt: string
+  cancelledAt: string | null
+  seats: SoldSeat[]
+}
+
+/** GET /api/organizer/performances/{id}/bookings. */
+export interface PerformanceSales {
+  performanceId: string
+  startsAt: string
+  ticketsSold: number
+  revenueCents: number
+  bookings: Sale[]
+}
+
+export interface AdminSeatView {
+  id: string
+  row: string
+  number: number
+  hasTickets: boolean
+}
+
+export interface AdminZoneView {
+  id: string
+  name: string
+  sortOrder: number
+  seats: AdminSeatView[]
+}
+
+export interface AdminVenueView {
+  id: string
+  name: string
+  city: string
+  address: string
+  timezone: string
+  hasTickets: boolean
+  zones: AdminZoneView[]
+}
+
+export interface AdminEventView {
+  id: string
+  title: string
+  category: EventCategory
+  organizer: { id: string; name: string; email: string }
+  published: boolean
+  hiddenByAdmin: boolean
+  createdAt: string
+}
+
+export interface AdminUserView {
+  id: string
+  name: string
+  email: string
+  role: Role
+  createdAt: string
+}
+
+export const ROLES: readonly Role[] = ['CUSTOMER', 'ORGANIZER', 'ADMIN']
+
+export const ROLE_LABELS: Record<Role, string> = {
+  CUSTOMER: 'Customer',
+  ORGANIZER: 'Organizer',
+  ADMIN: 'Administrator',
+}

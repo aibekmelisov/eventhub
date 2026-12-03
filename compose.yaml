@@ -1,0 +1,20 @@
+# Запуск: docker compose up --build → http://localhost:8080 (раздел 9). Профиль dev не используется.
+services:
+  eventhub:
+    build: .
+    image: eventhub
+    ports:
+      - "8080:8080"
+    environment:
+      # Значение по умолчанию — только для запуска на своём компьютере. На демо-сервере задать свой секрет:
+      # APP_JWT_SECRET=$(openssl rand -hex 32) docker compose up -d --build
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-local-docker-secret-change-me-0123456789abcdef}
+      # Демо работает по HTTP, поэтому cookie без флага Secure (раздел 8).
+      APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-false}
+    volumes:
+      - eventhub-data:/data
+    restart: unless-stopped
+
+volumes:
+  # Именованный том: база не пропадает при docker compose down и пересборке (удаляет её только down -v).
+  eventhub-data:

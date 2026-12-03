@@ -75,6 +75,24 @@ class OrganizerApiTests {
 	}
 
 	@Test
+	void organizerListsAllVenuesWithTimezoneButCustomerCannot() throws Exception {
+		// Учебный зал из data.sql и зал этого теста: часовой пояс нужен, чтобы ввести время показа в поясе зала.
+		mvc.perform(get("/api/organizer/venues").cookie(organizer))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[?(@.id == 'b0000000-0000-4000-8000-000000000001')].name",
+						contains("Ala-Too Concert Hall")))
+				.andExpect(jsonPath("$.items[?(@.id == 'b0000000-0000-4000-8000-000000000001')].timezone",
+						contains("Asia/Bishkek")))
+				.andExpect(jsonPath("$.items[*].id", hasItem(hall.venue().getId().toString())));
+
+		mvc.perform(get("/api/organizer/venues").cookie(fixtures.newCustomer()))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mvc.perform(get("/api/organizer/venues"))
+				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
 	void draftIsPublishedOnlyWithUpcomingPerformanceAndAllZonePrices() throws Exception {
 		String title = "Organizer test " + UUID.randomUUID();
 		String eventId = createEvent(organizer, title);

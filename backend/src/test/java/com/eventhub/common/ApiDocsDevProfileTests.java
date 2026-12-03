@@ -33,6 +33,11 @@ class ApiDocsDevProfileTests {
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/swagger-ui/index.html"));
 		mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+
+		// Несуществующий адрес Swagger — JSON 404, а не index.html интерфейса (SpaFallbackConfig).
+		mvc.perform(get("/swagger-ui/no-such-page"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 	}
 
 }

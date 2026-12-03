@@ -4,7 +4,9 @@ import java.util.UUID;
 
 import com.eventhub.auth.CurrentUser;
 import com.eventhub.common.ApiException;
+import com.eventhub.common.ItemsResponse;
 import com.eventhub.common.PageResponse;
+import com.eventhub.performances.VenueSummary;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -31,6 +33,12 @@ public class OrganizerController {
 
 	public OrganizerController(OrganizerService service) {
 		this.service = service;
+	}
+
+	/** Все залы: в API организатора нет другого способа узнать venueId для нового показа. */
+	@GetMapping("/venues")
+	public ItemsResponse<VenueSummary> venues() {
+		return new ItemsResponse<>(service.venues());
 	}
 
 	@GetMapping("/events")

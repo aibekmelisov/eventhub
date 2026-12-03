@@ -3,3 +3,6 @@
 *.db
 *.db-wal
 *.db-shm
+
+# Сборка интерфейса (npm run build) — всегда пересобирается из frontend/
+backend/src/main/resources/static/

@@ -26,6 +26,7 @@ import com.eventhub.performances.SeatingZone;
 import com.eventhub.performances.SeatingZoneRepository;
 import com.eventhub.performances.Venue;
 import com.eventhub.performances.VenueRepository;
+import com.eventhub.performances.VenueSummary;
 import com.eventhub.performances.ZonePrice;
 import com.eventhub.performances.ZonePriceRepository;
 import org.springframework.data.domain.Page;
@@ -77,6 +78,12 @@ public class OrganizerService {
 	public PageResponse<OrganizerEventView> events(UUID organizerId, int page, int limit) {
 		Page<Event> found = events.findByOrganizerIdOrderByCreatedAtDesc(organizerId, PageRequest.of(page - 1, limit));
 		return new PageResponse<>(views.events(found.getContent()), found.getTotalElements(), page, limit);
+	}
+
+	/** Залы для формы показа: организатор выбирает зал, а время вводит в его часовом поясе (раздел 7). */
+	@Transactional(readOnly = true)
+	public List<VenueSummary> venues() {
+		return venues.findAllByOrderByCityAscNameAsc().stream().map(VenueSummary::of).toList();
 	}
 
 	/** Новое событие — всегда черновик: опубликовать можно только после показов и цен. */
