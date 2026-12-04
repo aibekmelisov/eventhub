@@ -6,3 +6,7 @@
 
 # Сборка интерфейса (npm run build) — всегда пересобирается из frontend/
 backend/src/main/resources/static/
+
+# Отчёты Playwright (npm run test:e2e)
+frontend/test-results/
+frontend/playwright-report/

@@ -13,7 +13,7 @@ EventHub — веб-приложение для поиска событий и �
 | Сервер | Java 21, Spring Boot 4.1, Spring Data JPA, Spring Security |
 | База данных | SQLite |
 | Интерфейс | React 19, TypeScript, Vite, Tailwind CSS |
-| Тесты | JUnit 5, MockMvc, Vitest, React Testing Library |
+| Тесты | JUnit 5, MockMvc, Vitest, React Testing Library, Playwright |
 | CI | GitHub Actions |
 | Запуск | Docker, Docker Compose |
 
@@ -119,6 +119,18 @@ npm test          # тесты
 npm run lint      # линтер
 npm run build     # проверка типов и сборка
 ```
+
+Сквозные тесты (Playwright, Chromium) идут против запущенного приложения: регистрация и бронь двух мест, место, которое перехватил другой покупатель во время оформления (409), и занятое место на карте.
+
+```bash
+docker compose up --build        # в корне проекта; приложение на http://localhost:8080
+cd frontend
+npm ci
+npx playwright install           # браузер для тестов, один раз
+npm run test:e2e
+```
+
+Другой адрес приложения — через переменную `E2E_BASE_URL`, например `E2E_BASE_URL=http://localhost:8081 npm run test:e2e`. Тесты регистрируют своих покупателей и отменяют свои брони, поэтому их можно гонять повторно на одной базе. Отчёт о падениях: `npx playwright show-report`.
 
 GitHub Actions (`.github/workflows/ci.yml`) при каждом push и pull request запускает оба набора: `mvnw verify` для сервера и линтер, тесты и сборку для интерфейса.
 
