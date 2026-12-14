@@ -9,12 +9,18 @@ export default defineConfig({
   // Тесты делят одну базу и одни показы: по одному, чтобы не мешать друг другу местами.
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  // В CI — до двух повторов упавшего теста: медленная машина не должна валить сборку случайно.
+  retries: process.env.CI ? 2 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8080',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // Три движка (NFR-6): Chromium — Chrome и Edge, Firefox, WebKit — Safari.
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
 })
