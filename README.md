@@ -132,7 +132,7 @@ npm run test:e2e
 
 Один движок: `npx playwright test --project=chromium`. Другой адрес приложения — через переменную `E2E_BASE_URL`, например `E2E_BASE_URL=http://localhost:8081 npm run test:e2e`. Тесты регистрируют своих покупателей и отменяют свои брони, поэтому их можно гонять повторно на одной базе. Отчёт о падениях: `npx playwright show-report`.
 
-GitHub Actions (`.github/workflows/ci.yml`) при каждом push и pull request запускает три задания: `mvnw verify` для сервера; линтер, тесты и сборку для интерфейса; E2E — собирает интерфейс и JAR, запускает JAR и прогоняет Playwright на трёх движках (при падении отчёт выгружается артефактом `playwright-report`).
+GitHub Actions (`.github/workflows/ci.yml`) при каждом push запускает три задания: `mvnw verify` для сервера; линтер, тесты и сборку для интерфейса; E2E — собирает интерфейс и JAR, запускает JAR и прогоняет Playwright на трёх движках (при падении отчёт выгружается артефактом `playwright-report`).
 
 ## Источник требований
 
