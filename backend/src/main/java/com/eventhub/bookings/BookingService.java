@@ -70,15 +70,15 @@ public class BookingService {
 	}
 
 	/**
-	 * Шаг 3: вся бронь — одна транзакция. Она открывается как {@code BEGIN IMMEDIATE} (см. {@code SqliteConfig}):
-	 * запись в базу захватывается сразу, поэтому вторая бронь ждёт здесь, пока первая не зафиксируется,
-	 * и потом уже видит её билеты. Любое исключение откатывает всё: место не продаётся ни частично, ни целиком.
+	 * Шаг 3: вся бронь — одна транзакция. Первым запросом она блокирует строку показа (SELECT … FOR UPDATE):
+	 * вторая бронь этого показа ждёт здесь, пока первая не зафиксируется, и потом уже видит её билеты.
+	 * Брони разных показов друг друга не ждут. Любое исключение откатывает всё: место не продаётся ни частично, ни целиком.
 	 */
 	@Transactional
 	@PreAuthorize("hasRole('CUSTOMER')")
 	public BookingResponse book(UUID customerId, UUID performanceId, List<UUID> seatIds) {
 		// Шаг 4: событие можно бронировать, показ ещё не начался (BR-6).
-		Performance performance = performances.findById(performanceId)
+		Performance performance = performances.findByIdForUpdate(performanceId)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Performance not found"));
 		if (!performance.getEvent().isVisibleInCatalog()) {
 			throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "EVENT_NOT_BOOKABLE",
@@ -90,7 +90,7 @@ public class BookingService {
 		}
 
 		// Шаг 5: все места — из зала показа, и у их зон есть цена на этот показ.
-		Map<UUID, Seat> seatsById = seats.findAllById(seatIds).stream()
+		Map<UUID, Seat> seatsById = seats.findAllByIdForShare(seatIds).stream()
 				.collect(Collectors.toMap(Seat::getId, Function.identity()));
 		Map<UUID, Integer> prices = zonePrices.findByPerformanceId(performanceId).stream()
 				.collect(Collectors.toMap(price -> price.getId().getZoneId(), ZonePrice::getPriceCents));
@@ -166,7 +166,7 @@ public class BookingService {
 	}
 
 	/**
-	 * Отмена брони целиком (раздел 6, «Отмена бронирования») в транзакции IMMEDIATE. Повторная отмена безопасна:
+	 * Отмена брони целиком (раздел 6, «Отмена бронирования») под блокировкой строки брони. Повторная отмена безопасна:
 	 * 200 с текущим состоянием, {@code cancelled_at} не меняется. Места освобождаются сразу: карта считает занятость
 	 * только по активным билетам.
 	 */
@@ -174,7 +174,7 @@ public class BookingService {
 	@PreAuthorize("hasRole('CUSTOMER')")
 	public BookingResponse cancel(UUID customerId, String reference) {
 		// Шаги 1–2: бронь ищется среди броней этого покупателя, уже внутри транзакции.
-		Booking booking = owned(customerId, reference);
+		Booking booking = bookings.findOwnedForUpdate(reference, customerId).orElseThrow(BookingService::notFound);
 		List<Ticket> bookingTickets = tickets.findWithSeats(booking.getId());
 		// Шаг 3: уже отменена — ничего не меняем. Проверка до шага 4, чтобы повтор после начала показа тоже дал 200.
 		if (booking.getStatus() == BookingStatus.CANCELLED) {
@@ -196,7 +196,11 @@ public class BookingService {
 
 	private Booking owned(UUID customerId, String reference) {
 		return bookings.findOwned(reference, customerId)
-				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Booking not found"));
+				.orElseThrow(BookingService::notFound);
+	}
+
+	private static ApiException notFound() {
+		return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Booking not found");
 	}
 
 	private static ApiException seatUnavailable(List<UUID> seatIds) {

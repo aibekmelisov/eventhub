@@ -23,17 +23,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 // Ошибки самого Spring Security приходят в общем JSON-формате (раздел 5), права по ролям (раздел 8).
 // Сессии здесь выдаются напрямую через SessionTokens, без /api/auth/login, поэтому лимит попыток входа не расходуется.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 class ApiSecurityTests {
 
-	// id из data.sql
+	// id из начальных данных (V2__seed.sql и db/dev)
 	private static final UUID ADMIN = UUID.fromString("a0000000-0000-4000-8000-000000000001");
 	private static final UUID CUSTOMER = UUID.fromString("a0000000-0000-4000-8000-000000000003");
 

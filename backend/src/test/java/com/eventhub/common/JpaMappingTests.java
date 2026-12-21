@@ -6,8 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import com.eventhub.auth.Role;
@@ -35,20 +33,21 @@ import com.eventhub.performances.ZonePriceId;
 import com.eventhub.performances.ZonePriceRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-// Сущности JPA всех 9 таблиц и форматы хранения из раздела 4 («Форматы»).
+// Сущности JPA всех 9 таблиц и время в базе.
 // @Transactional: каждый тест откатывается, в тестовой базе остаются только начальные данные.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @Transactional
 class JpaMappingTests {
 
-	// id из data.sql
+	// id из начальных данных (V2__seed.sql и db/dev)
 	private static final UUID ORGANIZER = UUID.fromString("a0000000-0000-4000-8000-000000000002");
 	private static final UUID BISHKEK_VENUE = UUID.fromString("b0000000-0000-4000-8000-000000000001");
 	private static final UUID BISHKEK_STALLS = UUID.fromString("c1000000-0000-4000-8000-000000000001");
@@ -56,35 +55,6 @@ class JpaMappingTests {
 	private static final UUID CONCERT = UUID.fromString("e0000000-0000-4000-8000-000000000001");
 	private static final UUID CONCERT_FRIDAY = UUID.fromString("f0000000-0000-4000-8000-000000000101");
 	private static final UUID STANDUP_BISHKEK = UUID.fromString("f0000000-0000-4000-8000-000000000301");
-
-	// Шаблоны SQLite GLOB: UUID в нижнем регистре и время ISO-8601 в UTC без дробных секунд.
-	private static final String HEX = "[0-9a-f]";
-	private static final String UUID_GLOB = HEX.repeat(8) + "-" + HEX.repeat(4) + "-" + HEX.repeat(4) + "-"
-			+ HEX.repeat(4) + "-" + HEX.repeat(12);
-	private static final String D = "[0-9]";
-	private static final String TIME_GLOB = D.repeat(4) + "-" + D.repeat(2) + "-" + D.repeat(2) + "T"
-			+ D.repeat(2) + ":" + D.repeat(2) + ":" + D.repeat(2) + "Z";
-
-	// Колонки с UUID в каждой из 9 таблиц.
-	private static final Map<String, List<String>> UUID_COLUMNS = Map.of(
-			"users", List.of("id"),
-			"venues", List.of("id"),
-			"seating_zones", List.of("id", "venue_id"),
-			"seats", List.of("id", "venue_id", "zone_id"),
-			"events", List.of("id", "organizer_id"),
-			"performances", List.of("id", "event_id", "venue_id"),
-			"zone_prices", List.of("performance_id", "zone_id"),
-			"bookings", List.of("id", "customer_id", "performance_id"),
-			"tickets", List.of("id", "booking_id", "performance_id", "seat_id"));
-
-	// Деньги, номера и логические поля — INTEGER.
-	private static final Map<String, List<String>> INTEGER_COLUMNS = Map.of(
-			"seating_zones", List.of("sort_order"),
-			"seats", List.of("seat_number"),
-			"events", List.of("is_published", "hidden_by_admin"),
-			"zone_prices", List.of("price_cents"),
-			"bookings", List.of("total_cents"),
-			"tickets", List.of("price_cents"));
 
 	@Autowired private UserRepository users;
 	@Autowired private VenueRepository venues;
@@ -141,7 +111,7 @@ class JpaMappingTests {
 		assertThat(price.getPerformance().getEvent().getId()).isEqualTo(CONCERT);
 
 		// Броней и билетов в начальных данных нет; их запись и чтение проверяет следующий тест.
-		// Запрос к пустым таблицам всё равно проверяет, что все колонки сущностей есть в schema.sql.
+		// Запрос к пустым таблицам всё равно проверяет, что все колонки сущностей есть в V1__schema.sql.
 		assertThatCode(() -> {
 			bookings.findAll();
 			tickets.findAll();
@@ -149,7 +119,7 @@ class JpaMappingTests {
 	}
 
 	@Test
-	void newRowsAreStoredInDesignFormats() {
+	void newRowsAreStoredAndReadBack() {
 		// По одной новой строке в каждую из 9 таблиц.
 		User organizer = users.findById(ORGANIZER).orElseThrow();
 		User customer = users.save(new User("Format Check", "format-check@example.com", "$2a$12$not-a-real-hash", Role.CUSTOMER));
@@ -159,7 +129,7 @@ class JpaMappingTests {
 		Event event = new Event(organizer, "Format Check", EventCategory.OTHER);
 		event.setPublished(true);
 		event = events.save(event);
-		// Дробные секунды отбрасываются: в базе всегда вид 2026-12-20T13:00:00Z.
+		// Дробные секунды отбрасываются: в базе целые секунды.
 		Performance performance = performances.save(
 				new Performance(event, venue, Instant.parse("2026-12-20T13:00:00.123456789Z")));
 		zonePrices.save(new ZonePrice(performance, zone, 1500));
@@ -174,38 +144,11 @@ class JpaMappingTests {
 		entityManager.flush(); // записать в базу
 		entityManager.clear(); // и забыть объекты, чтобы дальше читать именно из базы
 
-		// Новые строки находятся по UUID-строке: значит, id записан текстом, а не BLOB.
-		assertThat(jdbc.queryForObject("SELECT starts_at FROM performances WHERE id = ?", String.class,
-				performance.getId().toString())).isEqualTo("2026-12-20T13:00:00Z");
-		assertThat(jdbc.queryForObject("SELECT cancelled_at FROM bookings WHERE id = ?", String.class,
-				booking.getId().toString())).isEqualTo("2026-12-02T10:15:30Z");
-
-		// Форматы во всех строках всех 9 таблиц: и в начальных данных, и в только что записанных через JPA.
-		SoftAssertions softly = new SoftAssertions();
-		UUID_COLUMNS.forEach((table, columns) -> {
-			for (String column : columns) {
-				softly.assertThat(badValues(table, column, "text", UUID_GLOB))
-						.as("UUID текстом: %s.%s", table, column).isZero();
-			}
-			for (String column : List.of("created_at", "updated_at")) {
-				softly.assertThat(badValues(table, column, "text", TIME_GLOB))
-						.as("время текстом ISO-8601: %s.%s", table, column).isZero();
-			}
-		});
-		softly.assertThat(badValues("performances", "starts_at", "text", TIME_GLOB))
-				.as("время текстом ISO-8601: performances.starts_at").isZero();
-		softly.assertThat(badValues("bookings", "cancelled_at", "text", TIME_GLOB))
-				.as("время текстом ISO-8601: bookings.cancelled_at").isZero();
-		INTEGER_COLUMNS.forEach((table, columns) -> {
-			for (String column : columns) {
-				softly.assertThat(badValues(table, column, "integer", null))
-						.as("INTEGER: %s.%s", table, column).isZero();
-			}
-		});
-		softly.assertThat(jdbc.queryForObject(
-				"SELECT COUNT(*) FROM events WHERE is_published NOT IN (0, 1) OR hidden_by_admin NOT IN (0, 1)", Integer.class))
-				.as("логические поля только 0 или 1").isZero();
-		softly.assertAll();
+		// Время в базе — момент в UTC без долей секунды, какой бы пояс ни был у сервера и у сессии базы.
+		assertThat(utcText("SELECT (starts_at AT TIME ZONE 'UTC')::text FROM performances WHERE id = ?", performance.getId()))
+				.isEqualTo("2026-12-20 13:00:00");
+		assertThat(utcText("SELECT (cancelled_at AT TIME ZONE 'UTC')::text FROM bookings WHERE id = ?", booking.getId()))
+				.isEqualTo("2026-12-02 10:15:30");
 
 		// Записанное читается обратно через репозитории.
 		Ticket loadedTicket = tickets.findById(ticket.getId()).orElseThrow();
@@ -226,12 +169,8 @@ class JpaMappingTests {
 		assertThat(events.findById(event.getId()).orElseThrow().isPublished()).isTrue();
 	}
 
-	// Сколько непустых значений колонки хранится не тем типом SQLite или не в том формате.
-	private int badValues(String table, String column, String type, String glob) {
-		String sql = "SELECT COUNT(*) FROM " + table + " WHERE " + column + " IS NOT NULL AND (typeof(" + column + ") <> ?"
-				+ (glob == null ? ")" : " OR " + column + " NOT GLOB ?)");
-		Object[] args = glob == null ? new Object[] {type} : new Object[] {type, glob};
-		return jdbc.queryForObject(sql, Integer.class, args);
+	private String utcText(String sql, UUID id) {
+		return jdbc.queryForObject(sql, String.class, id);
 	}
 
 }

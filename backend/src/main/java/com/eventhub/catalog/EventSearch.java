@@ -4,10 +4,10 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-import com.eventhub.common.SqliteConfig;
 import com.eventhub.performances.Performance;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -17,11 +17,11 @@ import org.springframework.stereotype.Repository;
 /**
  * Запросы каталога. Условие собирается из готовых фрагментов JPQL, а значения идут только параметрами.
  * <p>
- * Время: «сейчас», {@code from} и {@code to} передаются как {@link Instant}; Hibernate применяет к ним
- * {@code InstantTextConverter}, как и к {@code starts_at}, поэтому в SQL сравнивается текст одного формата
- * ({@code 2026-12-05T12:00:00Z}). {@code datetime('now')} дал бы другой формат ({@code 2026-12-05 12:00:00}).
+ * Время: «сейчас», {@code from} и {@code to} передаются как {@link Instant} и сравниваются с {@code timestamptz} —
+ * это моменты времени, часовой пояс сервера и базы на результат не влияет.
  * <p>
- * Регистр: {@code casefold(...)} — наша SQL-функция; встроенные {@code lower()} и {@code LIKE} не понимают кириллицу.
+ * Регистр: {@code LIKE} в PostgreSQL его различает, а {@code lower()} зависит от локали базы — при локали {@code C}
+ * «бишкек» не нашёл бы «Бишкек». Поэтому правило сортировки ICU задано явно, и локаль базы не важна.
  */
 @Repository
 public class EventSearch {
@@ -77,12 +77,12 @@ public class EventSearch {
 		Map<String, Object> parameters = new HashMap<>();
 		parameters.put("now", now);
 		if (filter.q() != null) {
-			jpql.append(" and casefold(e.title) like :q escape '\\'");
-			parameters.put("q", "%" + escapeLike(SqliteConfig.casefold(filter.q())) + "%");
+			jpql.append(" and " + lower("e.title") + " like :q escape '\\'");
+			parameters.put("q", "%" + escapeLike(filter.q().toLowerCase(Locale.ROOT)) + "%");
 		}
 		if (filter.city() != null) {
-			jpql.append(" and casefold(v.city) = :city");
-			parameters.put("city", SqliteConfig.casefold(filter.city()));
+			jpql.append(" and " + lower("v.city") + " = :city");
+			parameters.put("city", filter.city().toLowerCase(Locale.ROOT));
 		}
 		if (filter.category() != null) {
 			jpql.append(" and e.category = :category");
@@ -97,6 +97,11 @@ public class EventSearch {
 			parameters.put("to", filter.to());
 		}
 		return new Condition(jpql.toString(), parameters);
+	}
+
+	/** Поле в нижнем регистре на любом алфавите, независимо от локали базы. */
+	private static String lower(String field) {
+		return "lower(collate(" + field + " as `und-x-icu`))";
 	}
 
 	/** Символы {@code %} и {@code _} в запросе пользователя ищутся как обычные, а не как шаблон LIKE. */

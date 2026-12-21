@@ -1,19 +1,19 @@
 package com.eventhub.common;
 
 import java.sql.SQLException;
+import java.util.Set;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
-import org.hibernate.exception.LockAcquisitionException;
-import org.springframework.dao.PessimisticLockingFailureException;
 
-/** Разбор ошибок базы, которые {@link EventHubSQLiteDialect} помечает видом нарушения. */
+/** Разбор ошибок PostgreSQL: что нарушено и можно ли просто повторить запрос. */
 public final class DatabaseErrors {
 
-	/** Коды SQLite «база занята» и «таблица заблокирована»; драйвер отдаёт их в {@code SQLException.getErrorCode()}. */
-	private static final int SQLITE_BUSY = 5;
-
-	private static final int SQLITE_LOCKED = 6;
+	/**
+	 * Коды SQLState, при которых запрос можно повторить: {@code 55P03} — строка заблокирована дольше {@code lock_timeout}
+	 * (5 с, см. application.properties), {@code 40P01} — взаимная блокировка, {@code 40001} — конфликт сериализации.
+	 */
+	private static final Set<String> RETRYABLE = Set.of("55P03", "40P01", "40001");
 
 	private DatabaseErrors() {
 	}
@@ -28,18 +28,11 @@ public final class DatabaseErrors {
 		return false;
 	}
 
-	/**
-	 * База занята дольше {@code busy_timeout} (5 с): другая транзакция держит блокировку записи.
-	 * Ошибка приходит по-разному — при открытии транзакции ({@code BEGIN IMMEDIATE}) или при записи, —
-	 * поэтому ищем её по всей цепочке причин.
-	 */
+	/** Нужную строку держит другая транзакция. Ищем по всей цепочке причин: Hibernate и Spring оборачивают ошибку драйвера. */
 	public static boolean isBusy(Throwable error) {
 		for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-			if (cause instanceof PessimisticLockingFailureException || cause instanceof LockAcquisitionException) {
-				return true;
-			}
-			if (cause instanceof SQLException sqlException
-					&& (sqlException.getErrorCode() == SQLITE_BUSY || sqlException.getErrorCode() == SQLITE_LOCKED)) {
+			if (cause instanceof SQLException sqlException && sqlException.getSQLState() != null
+					&& RETRYABLE.contains(sqlException.getSQLState())) {
 				return true;
 			}
 		}

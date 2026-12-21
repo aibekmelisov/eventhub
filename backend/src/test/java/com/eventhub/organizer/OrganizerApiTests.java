@@ -24,6 +24,7 @@ import java.util.UUID;
 
 import com.eventhub.bookings.BookingFixtures;
 import com.eventhub.bookings.BookingFixtures.Hall;
+import com.eventhub.common.PostgresTestConfig;
 import com.eventhub.performances.Seat;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -35,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -42,7 +44,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 // Кабинет организатора (разделы 5 и 6, «Правила организатора») и сценарий F спецификации.
 // Без @Transactional, как и тесты брони: правила «есть билеты» проверяются на настоящих, зафиксированных бронях.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OrganizerApiTests {
@@ -76,7 +79,7 @@ class OrganizerApiTests {
 
 	@Test
 	void organizerListsAllVenuesWithTimezoneButCustomerCannot() throws Exception {
-		// Учебный зал из data.sql и зал этого теста: часовой пояс нужен, чтобы ввести время показа в поясе зала.
+		// Учебный зал из V2__seed.sql и зал этого теста: часовой пояс нужен, чтобы ввести время показа в поясе зала.
 		mvc.perform(get("/api/organizer/venues").cookie(organizer))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.items[?(@.id == 'b0000000-0000-4000-8000-000000000001')].name",
@@ -217,7 +220,7 @@ class OrganizerApiTests {
 		mvc.perform(delete("/api/organizer/performances/{id}", performanceId).cookie(organizer))
 				.andExpect(status().isNoContent());
 		assertThat(pricesInDatabase(performanceId)).isZero();
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM performances WHERE id = ?", Integer.class, performanceId)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM performances WHERE id = ?::uuid", Integer.class, performanceId)).isZero();
 	}
 
 	@Test
@@ -374,7 +377,7 @@ class OrganizerApiTests {
 	}
 
 	private int pricesInDatabase(String performanceId) {
-		return jdbc.queryForObject("SELECT COUNT(*) FROM zone_prices WHERE performance_id = ?", Integer.class, performanceId);
+		return jdbc.queryForObject("SELECT COUNT(*) FROM zone_prices WHERE performance_id = ?::uuid", Integer.class, performanceId);
 	}
 
 	private static Instant daysFromNow(int days) {

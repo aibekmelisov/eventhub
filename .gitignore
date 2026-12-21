@@ -4,6 +4,9 @@
 *.db-wal
 *.db-shm
 
+# Пароли и секреты для docker compose; образец — .env.example
+.env
+
 # Сборка интерфейса (npm run build) — всегда пересобирается из frontend/
 backend/src/main/resources/static/
 

@@ -34,7 +34,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /**
  * Данные для тестов брони. Всё коммитится: эти тесты идут без @Transactional, как настоящие запросы,
- * а тестовая база живёт между запусками. Поэтому у каждого теста свой показ, свой зал и свои покупатели,
+ * а база одна на все классы прогона. Поэтому у каждого теста свой показ, свой зал и свои покупатели,
  * а событие в конце скрывается, чтобы его показы не попадали в каталог.
  */
 public class BookingFixtures {
@@ -145,8 +145,7 @@ public class BookingFixtures {
 
 	/**
 	 * Перенести показ во времени, например в прошлое: через API начавшийся показ не забронировать,
-	 * поэтому тесты сначала бронируют, потом переносят. Через репозиторий, а не сырым SQL:
-	 * время в базе — строгий текст ISO-8601, его формат держит конвертер.
+	 * поэтому тесты сначала бронируют, потом переносят.
 	 */
 	public void reschedule(Performance performance, Instant startsAt) {
 		reschedule(performance.getId(), startsAt);
@@ -175,12 +174,12 @@ public class BookingFixtures {
 	public int activeTickets(Performance performance, Seat seat) {
 		return jdbc.queryForObject(
 				"SELECT COUNT(*) FROM tickets WHERE performance_id = ? AND seat_id = ? AND status = 'ACTIVE'",
-				Integer.class, performance.getId().toString(), seat.getId().toString());
+				Integer.class, performance.getId(), seat.getId());
 	}
 
 	public int bookingsOf(Performance performance) {
 		return jdbc.queryForObject("SELECT COUNT(*) FROM bookings WHERE performance_id = ?", Integer.class,
-				performance.getId().toString());
+				performance.getId());
 	}
 
 	public static MockHttpServletRequestBuilder bookingRequest(Cookie customer, Performance performance, Seat... seatsToBook) {

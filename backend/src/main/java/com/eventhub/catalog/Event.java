@@ -41,11 +41,9 @@ public class Event extends TimestampedEntity {
 	@Column(name = "image_url")
 	private String imageUrl;
 
-	/** В базе INTEGER 0 или 1. */
 	@Column(name = "is_published", nullable = false)
 	private boolean published;
 
-	/** В базе INTEGER 0 или 1. */
 	@Column(name = "hidden_by_admin", nullable = false)
 	private boolean hiddenByAdmin;
 

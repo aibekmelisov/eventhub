@@ -2,6 +2,7 @@ package com.eventhub.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
@@ -15,13 +16,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 // Проверяет начальные данные из data.sql: они на месте, согласованы между собой и не дублируются при повторном запуске.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 class SeedDataTests {
 
 	private static final String BISHKEK_VENUE = "b0000000-0000-4000-8000-000000000001";
@@ -39,30 +41,29 @@ class SeedDataTests {
 
 	@ParameterizedTest
 	@CsvSource({
-			"admin@example.com,     Admin123!,     ADMIN",
-			"organizer@example.com, Organizer123!, ORGANIZER",
-			"customer@example.com,  Customer123!,  CUSTOMER"
+			"admin@example.com,     ADMIN",
+			"organizer@example.com, ORGANIZER",
+			"customer@example.com,  CUSTOMER"
 	})
-	void readmeAccountsExistWithMatchingPasswords(String email, String password, String role) {
+	void demoAccountsExistAndStoreOnlyBcryptHashes(String email, String role) {
 		Map<String, Object> user = jdbc.queryForMap("SELECT role, password_hash FROM users WHERE email = ?", email);
 		String hash = (String) user.get("password_hash");
 
 		assertThat(user.get("role")).isEqualTo(role);
-		assertThat(hash).startsWith("$2a$12$"); // BCrypt, cost 12
-		assertThat(new BCryptPasswordEncoder().matches(password, hash)).isTrue();
+		assertThat(hash).matches("\\$2a\\$12\\$[./A-Za-z0-9]{53}"); // BCrypt, cost 12; самих паролей в репозитории нет
 	}
 
 	@Test
 	void venuesHaveZonesAndSeats() {
-		assertThat(count("SELECT COUNT(*) FROM seats WHERE venue_id = ?", BISHKEK_VENUE)).isEqualTo(116);
-		assertThat(count("SELECT COUNT(*) FROM seats WHERE venue_id = ?", ALMATY_VENUE)).isEqualTo(76);
-		assertThat(count("SELECT COUNT(*) FROM seating_zones WHERE venue_id IN (?, ?)", BISHKEK_VENUE, ALMATY_VENUE))
+		assertThat(count("SELECT COUNT(*) FROM seats WHERE venue_id = ?::uuid", BISHKEK_VENUE)).isEqualTo(116);
+		assertThat(count("SELECT COUNT(*) FROM seats WHERE venue_id = ?::uuid", ALMATY_VENUE)).isEqualTo(76);
+		assertThat(count("SELECT COUNT(*) FROM seating_zones WHERE venue_id IN (?::uuid, ?::uuid)", BISHKEK_VENUE, ALMATY_VENUE))
 				.isEqualTo(4);
 
 		// Место A12 нужно тесту конкурентности (раздел 10).
 		assertThat(jdbc.queryForObject("""
 				SELECT z.name FROM seats s JOIN seating_zones z ON z.id = s.zone_id
-				WHERE s.venue_id = ? AND s.row_label = 'A' AND s.seat_number = 12""", String.class, BISHKEK_VENUE))
+				WHERE s.venue_id = ?::uuid AND s.row_label = 'A' AND s.seat_number = 12""", String.class, BISHKEK_VENUE))
 				.isEqualTo("Stalls");
 
 		// Зона места принадлежит тому же залу, что и место.
@@ -74,7 +75,7 @@ class SeedDataTests {
 	@Test
 	void eventsArePublishedInEveryCategory() {
 		List<String> categories = jdbc.queryForList(
-				"SELECT category FROM events WHERE id IN " + SEED_EVENTS + " AND is_published = 1 AND hidden_by_admin = 0",
+				"SELECT category FROM events WHERE id IN " + SEED_EVENTS + " AND is_published AND NOT hidden_by_admin",
 				String.class);
 
 		assertThat(categories).containsExactlyInAnyOrder("CONCERT", "THEATRE", "OTHER");
@@ -87,7 +88,7 @@ class SeedDataTests {
 				WHERE p.event_id IN """ + SEED_EVENTS);
 
 		assertThat(performances).hasSize(6).allSatisfy(row -> {
-			Instant startsAt = Instant.parse((String) row.get("starts_at"));
+			Instant startsAt = ((Timestamp) row.get("starts_at")).toInstant();
 			assertThat(startsAt).isBetween(Instant.parse("2026-12-01T00:00:00Z"), Instant.parse("2027-01-31T23:59:59Z"));
 			// Время в базе в UTC; по местному времени зала показ вечером. Ловит ошибку «записали местное время как UTC».
 			assertThat(startsAt.atZone(ZoneId.of((String) row.get("timezone"))).getHour()).isBetween(18, 19);
@@ -112,10 +113,10 @@ class SeedDataTests {
 	}
 
 	@Test
-	void runningDataSqlAgainChangesNothing() {
+	void runningDemoDataAgainChangesNothing() {
 		Map<String, Integer> before = rowCounts();
 
-		new ResourceDatabasePopulator(new ClassPathResource("data.sql")).execute(dataSource);
+		new ResourceDatabasePopulator(new ClassPathResource("db/dev/R__demo_data.sql")).execute(dataSource);
 
 		assertThat(rowCounts()).isEqualTo(before);
 	}

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -22,6 +23,7 @@ import javax.sql.DataSource;
 import com.eventhub.bookings.BookingFixtures.Hall;
 import com.eventhub.catalog.Event;
 import com.eventhub.catalog.EventRepository;
+import com.eventhub.common.PostgresTestConfig;
 import com.eventhub.performances.Performance;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterAll;
@@ -32,12 +34,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 
 // POST /api/bookings по шагам раздела 6 и сценариям A, B, D спецификации.
 // Без @Transactional: бронь должна по-настоящему зафиксироваться, как в работающем приложении.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class BookingApiTests {
@@ -190,20 +194,22 @@ class BookingApiTests {
 	}
 
 	@Test
-	void databaseBusyLongerThanBusyTimeoutIs503TryAgain() throws Exception {
+	void performanceLockedLongerThanLockTimeoutIs503TryAgain() throws Exception {
 		Performance performance = newPerformance();
 
-		// Другое соединение захватывает запись (BEGIN IMMEDIATE) и не отпускает дольше busy_timeout (5 с).
+		// Другая транзакция блокирует строку показа и не отпускает дольше lock_timeout (5 с).
 		try (Connection holder = dataSource.getConnection()) {
 			holder.setAutoCommit(false);
-			try {
+			try (PreparedStatement lock = holder.prepareStatement("SELECT id FROM performances WHERE id = ? FOR UPDATE")) {
+				lock.setObject(1, performance.getId());
+				lock.execute();
 				Instant started = Instant.now();
 				mvc.perform(bookingRequest(customer, performance, hall.a1()))
 						.andExpect(status().isServiceUnavailable())
 						.andExpect(jsonPath("$.code").value("SERVER_BUSY"))
 						.andExpect(jsonPath("$.message").value("The server is busy. Please try again."))
 						.andExpect(header().string(HttpHeaders.RETRY_AFTER, "1"));
-				// Бронь честно ждала busy_timeout, а не упала сразу.
+				// Бронь честно ждала lock_timeout, а не упала сразу.
 				assertThat(Duration.between(started, Instant.now())).isGreaterThanOrEqualTo(Duration.ofSeconds(4));
 			}
 			finally {

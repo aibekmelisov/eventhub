@@ -1,6 +1,7 @@
 package com.eventhub.performances;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import com.eventhub.catalog.Event;
@@ -32,7 +33,7 @@ public class Performance extends TimestampedEntity {
 	@JoinColumn(name = "venue_id", nullable = false)
 	private Venue venue;
 
-	/** Начало показа в UTC. */
+	/** Начало показа в UTC, до секунды: PostgreSQL хранит микросекунды, а API и поиск работают с целыми секундами. */
 	@Column(name = "starts_at", nullable = false)
 	private Instant startsAt;
 
@@ -42,7 +43,7 @@ public class Performance extends TimestampedEntity {
 	public Performance(Event event, Venue venue, Instant startsAt) {
 		this.event = event;
 		this.venue = venue;
-		this.startsAt = startsAt;
+		this.startsAt = startsAt.truncatedTo(ChronoUnit.SECONDS);
 	}
 
 	public UUID getId() {
@@ -66,7 +67,7 @@ public class Performance extends TimestampedEntity {
 	}
 
 	public void setStartsAt(Instant startsAt) {
-		this.startsAt = startsAt;
+		this.startsAt = startsAt.truncatedTo(ChronoUnit.SECONDS);
 	}
 
 }

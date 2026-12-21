@@ -23,6 +23,7 @@ import com.eventhub.bookings.BookingFixtures;
 import com.eventhub.bookings.BookingFixtures.Hall;
 import com.eventhub.bookings.BookingFixtures.TestUser;
 import com.eventhub.catalog.Event;
+import com.eventhub.common.PostgresTestConfig;
 import com.eventhub.performances.Performance;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -34,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -41,7 +43,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 // Кабинет администратора (разделы 5 и 8): залы, зоны и места, видимость событий, роли.
 // Без @Transactional, как и тесты брони: правила «есть билеты» проверяются на настоящих бронях.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AdminApiTests {
@@ -189,7 +192,7 @@ class AdminApiTests {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.details.fields[0].field").value("seats[1]"))
 				.andExpect(jsonPath("$.details.fields[0].message", containsString("already exists")));
-		assertThat(count("SELECT COUNT(*) FROM seats WHERE venue_id = ?", venueId)).isEqualTo(3);
+		assertThat(count("SELECT COUNT(*) FROM seats WHERE venue_id = ?::uuid", venueId)).isEqualTo(3);
 
 		mvc.perform(patchVenue(venueId, "{\"name\": \"Renamed Hall\"}"))
 				.andExpect(status().isOk())
@@ -229,15 +232,15 @@ class AdminApiTests {
 		Performance performance = fixtures.createPerformance(event, hall, Instant.now().plus(10, ChronoUnit.DAYS));
 		String venueId = hall.venue().getId().toString();
 		String performanceId = performance.getId().toString();
-		assertThat(count("SELECT COUNT(*) FROM zone_prices WHERE performance_id = ?", performanceId)).isEqualTo(2);
+		assertThat(count("SELECT COUNT(*) FROM zone_prices WHERE performance_id = ?::uuid", performanceId)).isEqualTo(2);
 
 		mvc.perform(delete("/api/admin/venues/{id}", venueId).cookie(admin)).andExpect(status().isNoContent());
 
-		assertThat(count("SELECT COUNT(*) FROM zone_prices WHERE performance_id = ?", performanceId)).isZero();
-		assertThat(count("SELECT COUNT(*) FROM performances WHERE id = ?", performanceId)).isZero();
-		assertThat(count("SELECT COUNT(*) FROM seats WHERE venue_id = ?", venueId)).isZero();
-		assertThat(count("SELECT COUNT(*) FROM seating_zones WHERE venue_id = ?", venueId)).isZero();
-		assertThat(count("SELECT COUNT(*) FROM venues WHERE id = ?", venueId)).isZero();
+		assertThat(count("SELECT COUNT(*) FROM zone_prices WHERE performance_id = ?::uuid", performanceId)).isZero();
+		assertThat(count("SELECT COUNT(*) FROM performances WHERE id = ?::uuid", performanceId)).isZero();
+		assertThat(count("SELECT COUNT(*) FROM seats WHERE venue_id = ?::uuid", venueId)).isZero();
+		assertThat(count("SELECT COUNT(*) FROM seating_zones WHERE venue_id = ?::uuid", venueId)).isZero();
+		assertThat(count("SELECT COUNT(*) FROM venues WHERE id = ?::uuid", venueId)).isZero();
 		mvc.perform(delete("/api/admin/venues/{id}", venueId).cookie(admin)).andExpect(status().isNotFound());
 	}
 
@@ -250,8 +253,8 @@ class AdminApiTests {
 		mvc.perform(delete("/api/admin/seats/{id}", hall.a1().getId()).cookie(admin))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("HAS_TICKETS"));
-		assertThat(count("SELECT COUNT(*) FROM venues WHERE id = ?", hall.venue().getId().toString())).isEqualTo(1);
-		assertThat(count("SELECT COUNT(*) FROM seats WHERE id = ?", hall.a1().getId().toString())).isEqualTo(1);
+		assertThat(count("SELECT COUNT(*) FROM venues WHERE id = ?::uuid", hall.venue().getId().toString())).isEqualTo(1);
+		assertThat(count("SELECT COUNT(*) FROM seats WHERE id = ?::uuid", hall.a1().getId().toString())).isEqualTo(1);
 	}
 
 	private MockHttpServletRequestBuilder setHidden(Event event, boolean hidden) {

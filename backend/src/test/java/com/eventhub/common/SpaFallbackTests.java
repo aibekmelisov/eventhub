@@ -18,12 +18,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 // Раздача интерфейса (раздел 7): адреса интерфейса получают index.html, а /api, /actuator и Swagger — JSON 404.
 // index.html здесь свой, из src/test/resources/static: тест не зависит от того, собран ли интерфейс.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 class SpaFallbackTests {
 

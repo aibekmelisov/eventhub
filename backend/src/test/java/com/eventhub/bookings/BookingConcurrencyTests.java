@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.eventhub.bookings.BookingFixtures.Hall;
 import com.eventhub.catalog.Event;
+import com.eventhub.common.PostgresTestConfig;
 import com.eventhub.performances.Performance;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterAll;
@@ -26,13 +27,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 
 // Тест конкурентности (раздел 10): 20 покупателей одновременно бронируют одно место одного показа.
-// Без @Transactional: каждая бронь фиксируется в своей транзакции. Транзакция самого теста держала бы
-// блокировку записи IMMEDIATE, и все 20 потоков упёрлись бы в неё.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+// Без @Transactional: каждая бронь фиксируется в своей транзакции, а данные теста видны всем 20 потокам.
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class BookingConcurrencyTests {

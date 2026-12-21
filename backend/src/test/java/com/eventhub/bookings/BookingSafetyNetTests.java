@@ -12,6 +12,7 @@ import java.util.Set;
 
 import com.eventhub.bookings.BookingFixtures.Hall;
 import com.eventhub.catalog.Event;
+import com.eventhub.common.PostgresTestConfig;
 import com.eventhub.performances.Performance;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -28,7 +30,8 @@ import org.springframework.test.web.servlet.MockMvc;
 // вторую продажу остановит уникальный индекс. Нарушение всплывает при flush, а не в save(),
 // и должно стать 409 SEAT_UNAVAILABLE, а не 500. Обычным путём сюда не попасть — шаг 6 раньше,
 // поэтому здесь он намеренно «слепнет» через spy.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class BookingSafetyNetTests {

@@ -19,6 +19,7 @@ import java.util.UUID;
 import com.eventhub.auth.SessionCookies;
 import com.eventhub.bookings.BookingFixtures.Hall;
 import com.eventhub.catalog.Event;
+import com.eventhub.common.PostgresTestConfig;
 import com.eventhub.performances.Performance;
 import com.eventhub.performances.Seat;
 import com.jayway.jsonpath.JsonPath;
@@ -31,13 +32,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // «Мои бронирования»: списки по вкладкам, просмотр и отмена (разделы 5 и 6), сценарий E спецификации.
 // Без @Transactional, как и другие тесты брони: отмена должна по-настоящему зафиксироваться.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MyBookingsApiTests {
@@ -51,7 +54,7 @@ class MyBookingsApiTests {
 
 	/**
 	 * Покупатель для проверки списков: новый, с уникальным email, входит один раз на класс (регистрация сразу
-	 * даёт сессию). У customer@example.com в тестовой базе брони прошлых прогонов, а вход ограничен
+	 * даёт сессию). У customer@example.com могут быть брони других тестов, а вход ограничен
 	 * 10 попытками за 15 минут. Брони этого покупателя создаёт только тест списков, поэтому списки сравниваются целиком.
 	 */
 	private Cookie listCustomer;

@@ -9,6 +9,7 @@ import java.util.UUID;
 import com.eventhub.auth.User;
 import com.eventhub.auth.UserRepository;
 import com.eventhub.catalog.EventRepository;
+import com.eventhub.common.PostgresTestConfig;
 import com.eventhub.performances.Performance;
 import com.eventhub.performances.PerformanceRepository;
 import com.eventhub.performances.Seat;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,11 +34,12 @@ import org.springframework.transaction.annotation.Transactional;
 // Правила, которые держит сама база (schema.sql), а не код сервисов: даже при ошибке в коде
 // база не даст продать место дважды или потерять историю продаж.
 // Запись идёт через репозитории, как в будущих сервисах. Каждый тест откатывается.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @Transactional
 class TicketDatabaseRulesTests {
 
-	// id из data.sql
+	// id из начальных данных (V2__seed.sql и db/dev)
 	private static final UUID CUSTOMER = UUID.fromString("a0000000-0000-4000-8000-000000000003");
 	private static final UUID BISHKEK_VENUE = UUID.fromString("b0000000-0000-4000-8000-000000000001");
 	private static final UUID SEAT_A12 = UUID.fromString("d1000000-0000-4000-8000-000000000112");
@@ -80,7 +83,7 @@ class TicketDatabaseRulesTests {
 		Booking booking = bookings.save(new Booking("TST00001", customer, performance, 3500));
 
 		assertRejectedByDatabase(() -> tickets.saveAndFlush(new Ticket(booking, performance, missingSeat, 3500)),
-				ConstraintKind.FOREIGN_KEY, "FOREIGN KEY constraint failed");
+				ConstraintKind.FOREIGN_KEY, "violates foreign key constraint");
 
 		assertThat(ticketsInDatabase(missingSeatId, null)).isZero();
 	}
@@ -91,7 +94,7 @@ class TicketDatabaseRulesTests {
 
 		// UNIQUE — по этому виду сервис бронирования на шаге 9 поймёт, что место занято, и ответит 409 SEAT_UNAVAILABLE.
 		assertRejectedByDatabase(() -> sell(seat, "TST00002"),
-				ConstraintKind.UNIQUE, "UNIQUE constraint failed: tickets.performance_id, tickets.seat_id");
+				ConstraintKind.UNIQUE, "uq_active_ticket_per_seat");
 
 		assertThat(ticketsInDatabase(seat.getId(), null)).isEqualTo(1);
 	}
@@ -126,9 +129,9 @@ class TicketDatabaseRulesTests {
 		assertRejectedByDatabase(() -> {
 			seats.delete(seats.findById(SEAT_A12).orElseThrow());
 			seats.flush();
-		}, ConstraintKind.FOREIGN_KEY, "FOREIGN KEY constraint failed");
+		}, ConstraintKind.FOREIGN_KEY, "violates foreign key constraint");
 
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM seats WHERE id = ?", Integer.class, SEAT_A12.toString()))
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM seats WHERE id = ?", Integer.class, SEAT_A12))
 				.isEqualTo(1);
 	}
 
@@ -142,17 +145,20 @@ class TicketDatabaseRulesTests {
 	private int ticketsInDatabase(UUID seatId, TicketStatus status) {
 		String sql = "SELECT COUNT(*) FROM tickets WHERE performance_id = ? AND seat_id = ?"
 				+ (status == null ? "" : " AND status = '" + status.name() + "'");
-		return jdbc.queryForObject(sql, Integer.class, performance.getId().toString(), seatId.toString());
+		return jdbc.queryForObject(sql, Integer.class, performance.getId(), seatId);
 	}
 
 	// Запись отклонила база: Spring выдаёт DataIntegrityViolationException, в причине — вид ограничения,
-	// а в самом низу цепочки — исходный текст ошибки SQLite.
-	private static void assertRejectedByDatabase(ThrowingCallable action, ConstraintKind kind, String sqliteMessage) {
+	// а в самом низу цепочки — исходный текст ошибки PostgreSQL.
+	// После ошибки PostgreSQL прерывает всю транзакцию, поэтому возвращаемся к точке сохранения: дальше тест читает базу.
+	private void assertRejectedByDatabase(ThrowingCallable action, ConstraintKind kind, String databaseMessage) {
+		jdbc.execute("SAVEPOINT before_action");
 		Throwable thrown = catchThrowable(action);
+		jdbc.execute("ROLLBACK TO SAVEPOINT before_action");
 
 		assertThat(thrown).isInstanceOf(DataIntegrityViolationException.class);
 		assertThat(constraintKind(thrown)).isEqualTo(kind);
-		assertThat(thrown).rootCause().hasMessageContaining(sqliteMessage);
+		assertThat(thrown).rootCause().hasMessageContaining(databaseMessage);
 	}
 
 	private static ConstraintKind constraintKind(Throwable thrown) {

@@ -20,12 +20,11 @@ RUN mvn -B -q -DskipTests package
 
 # 3. Запуск: только JRE и JAR, не от root.
 FROM eclipse-temurin:21-jre
-RUN useradd --system --no-create-home eventhub && mkdir /data && chown eventhub /data
+RUN useradd --system --no-create-home eventhub
 WORKDIR /app
 COPY --from=backend /app/backend/target/eventhub-*.jar app.jar
 USER eventhub
-# База — файл в томе /data: переживает пересборку и перезапуск контейнера.
-ENV SPRING_DATASOURCE_URL=jdbc:sqlite:/data/eventhub.db
-VOLUME /data
+# База — отдельный PostgreSQL. Адрес, пользователь, пароль и секреты приходят только из переменных окружения:
+# SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD, APP_JWT_SECRET, APP_ADMIN_PASSWORD.
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

@@ -19,6 +19,7 @@ import com.eventhub.bookings.BookingRepository;
 import com.eventhub.bookings.Ticket;
 import com.eventhub.bookings.TicketRepository;
 import com.eventhub.bookings.TicketStatus;
+import com.eventhub.common.PostgresTestConfig;
 import com.eventhub.performances.Performance;
 import com.eventhub.performances.PerformanceRepository;
 import com.eventhub.performances.Seat;
@@ -34,13 +35,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 // Каталог (разделы 5 и 6): поиск, фильтры, видимость, страница события, города, показ и карта мест.
 // Каждый тест создаёт свой маленький каталог и откатывает его (@Transactional): MockMvc выполняет запрос
 // в том же потоке и видит данные теста. В названиях событий — уникальная метка, q=<метка> отсекает начальные данные.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 @Transactional
 class CatalogApiTests {
@@ -94,8 +97,7 @@ class CatalogApiTests {
 		hidden = event("Hidden " + token, EventCategory.OTHER, true, true);
 		hiddenShow = show(hidden, ghostVenue, now.plus(5, ChronoUnit.DAYS));
 		pastOnly = event("Past " + token, EventCategory.OTHER, true, false);
-		// Показ прошёл сегодня в 00:00 UTC. Сравнение с datetime('now') ('2026-12-02 08:00:00') сочло бы его будущим:
-		// в тексте '2026-12-02T00…' буква T больше пробела. Поэтому «сейчас» передаётся параметром в формате базы.
+		// Показ прошёл сегодня в 00:00 UTC: ошибка на часовой пояс сочла бы его будущим.
 		show(pastOnly, bishkek, now.truncatedTo(ChronoUnit.DAYS));
 	}
 
@@ -115,7 +117,7 @@ class CatalogApiTests {
 
 	@Test
 	void searchIgnoresCaseInCyrillic() throws Exception {
-		// lower() и LIKE в SQLite меняют регистр только у латиницы; casefold — у любого алфавита.
+		// LIKE в PostgreSQL различает регистр, а lower() без ICU зависит от локали базы.
 		mvc.perform(get("/api/events").param("q", "чайка " + token).param("city", "бишкек"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.items[*].id", contains(id(seagull))));
@@ -133,7 +135,7 @@ class CatalogApiTests {
 		mvc.perform(get("/api/events").param("q", token).param("city", "Алматы"))
 				.andExpect(jsonPath("$.items[*].id", contains(id(concert))));
 
-		// from и to — ISO 8601 в UTC; доли секунды отбрасываются, как и в базе.
+		// from и to — ISO 8601 в UTC, доли секунды допустимы.
 		mvc.perform(get("/api/events").param("q", token)
 						.param("from", now.plus(9, ChronoUnit.DAYS).plusMillis(123).toString())
 						.param("to", now.plus(11, ChronoUnit.DAYS).toString()))
@@ -212,7 +214,7 @@ class CatalogApiTests {
 	void citiesListOnlyPlacesWithAvailableEvents() throws Exception {
 		mvc.perform(get("/api/cities"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.items", hasItems("Бишкек", "Алматы", "Bishkek", "Almaty")))
+				.andExpect(jsonPath("$.items", hasItems("Бишкек", "Алматы")))
 				// В этом городе только скрытое событие.
 				.andExpect(jsonPath("$.items", not(hasItem(ghostCity))));
 	}

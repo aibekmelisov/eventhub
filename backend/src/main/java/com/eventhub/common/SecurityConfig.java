@@ -1,5 +1,6 @@
 package com.eventhub.common;
 
+import com.eventhub.auth.AdminProperties;
 import com.eventhub.auth.CookieProperties;
 import com.eventhub.auth.JwtProperties;
 import com.eventhub.auth.SessionAuthenticationFilter;
@@ -27,7 +28,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  */
 @Configuration
 @EnableMethodSecurity
-@EnableConfigurationProperties({JwtProperties.class, CookieProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, CookieProperties.class, AdminProperties.class})
 public class SecurityConfig {
 
 	/** Адреса Swagger UI и описания API (springdoc). */

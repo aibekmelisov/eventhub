@@ -51,9 +51,26 @@ jobs:
   # Сквозные тесты Playwright на Chromium, Firefox и WebKit против собранного JAR (раздел 10).
   e2e:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: eventhub
+          POSTGRES_USER: eventhub
+          # База живёт только во время этого задания и видна только ему, поэтому вход без пароля.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h localhost -U eventhub -d eventhub"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     env:
-      # Только для этого прогона; не короче 32 байт, иначе приложение не стартует.
-      APP_JWT_SECRET: ci-e2e-only-secret-0123456789abcdef0123456789
+      # Профиль dev: без него в каталоге нет событий (db/dev/R__demo_data.sql).
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/eventhub
+      SPRING_DATASOURCE_USERNAME: eventhub
     steps:
       - uses: actions/checkout@v4
 
@@ -80,6 +97,12 @@ jobs:
       - name: Сборка JAR (тесты сервера гоняет задание backend)
         working-directory: backend
         run: ./mvnw -B -DskipTests package
+
+      - name: Случайный секрет сессий на этот прогон
+        run: |
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$secret"
+          echo "APP_JWT_SECRET=$secret" >> "$GITHUB_ENV"
 
       - name: Запуск приложения в фоне
         working-directory: backend

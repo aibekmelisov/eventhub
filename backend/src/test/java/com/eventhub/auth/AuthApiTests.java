@@ -17,20 +17,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.Locale;
 import java.util.UUID;
 
+import com.eventhub.common.PostgresTestConfig;
+
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // Регистрация, вход и выход через HTTP (разделы 5 и 8).
-// Тестовая база живёт между запусками, а счётчик попыток входа — между тестами одного запуска,
+// База и счётчик попыток входа — общие для всех тестов прогона,
 // поэтому у каждого теста свой email: ни «email занят», ни лимит входа соседей не задевают.
-@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite:target/eventhub_test.db")
+@SpringBootTest
+@Import(PostgresTestConfig.class)
 @AutoConfigureMockMvc
 class AuthApiTests {
 

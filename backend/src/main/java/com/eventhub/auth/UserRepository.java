@@ -17,17 +17,18 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
 	boolean existsByEmail(String email);
 
+	boolean existsByRole(Role role);
+
 	/**
-	 * Пользователь для фильтра сессии — на каждом запросе. Без транзакции: в режиме WAL чтение не ждёт
-	 * блокировку записи, а транзакция IMMEDIATE ждала бы её за каждой бронью. Если база занята дольше
-	 * busy_timeout, ошибка возникла бы в фильтре, до общего обработчика ошибок, и стала бы 500.
+	 * Пользователь для фильтра сессии — на каждом запросе. Один простой SELECT: своя транзакция ему не нужна,
+	 * а блокировок строк обычное чтение в PostgreSQL не ждёт.
 	 */
 	@Transactional(propagation = Propagation.SUPPORTS)
 	@Query("select u from User u where u.id = :id")
 	Optional<User> findForSession(UUID id);
 
-	Page<User> findAllByOrderByCreatedAtDesc(Pageable pageable);
+	Page<User> findAllByOrderByCreatedAtDescIdDesc(Pageable pageable);
 
-	Page<User> findByRoleOrderByCreatedAtDesc(Role role, Pageable pageable);
+	Page<User> findByRoleOrderByCreatedAtDescIdDesc(Role role, Pageable pageable);
 
 }

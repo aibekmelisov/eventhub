@@ -96,7 +96,7 @@ public class ApiExceptionHandler {
 				return error(status, codeFor(status), status.getReasonPhrase(), null, request);
 			}
 		}
-		// База занята дольше busy_timeout: запрос можно просто повторить. Это не сбой сервера, поэтому не 500.
+		// Строка заблокирована дольше lock_timeout (5 с): запрос можно просто повторить. Это не сбой сервера, поэтому не 500.
 		if (DatabaseErrors.isBusy(e)) {
 			log.warn("Database busy, requestId={}: {}", RequestIdFilter.of(request), e.getMessage());
 			return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)

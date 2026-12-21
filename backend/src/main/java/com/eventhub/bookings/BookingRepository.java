@@ -12,7 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 
 /**
  * Брони. Все запросы «моих броней» ограничены покупателем: чужая бронь просто не находится, и API отвечает 404.
- * «Сейчас» передаётся параметром и сравнивается с {@code starts_at} в том же текстовом формате (через конвертер).
+ * «Сейчас» передаётся параметром. В сортировках {@code id} последним: порядок однозначный, и страницы не путаются.
  */
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
@@ -23,6 +23,10 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 	/** Все брони показа вместе с покупателем, старые сначала: продажи в кабинете организатора. */
 	@Query("select b from Booking b join fetch b.customer where b.performance.id = :performanceId order by b.createdAt, b.reference")
 	List<Booking> findByPerformanceWithCustomer(UUID performanceId);
+
+	/** Бронь покупателя с блокировкой строки — перед отменой: вторая отмена ждёт и видит уже отменённую бронь. */
+	@Query(value = "select * from bookings where reference = :reference and customer_id = :customerId for update", nativeQuery = true)
+	Optional<Booking> findOwnedForUpdate(String reference, UUID customerId);
 
 	/** Бронь покупателя по референсу, сразу с показом, событием и залом. */
 	@Query("""
@@ -35,7 +39,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 			select b from Booking b join fetch b.performance p join fetch p.event join fetch p.venue
 			where b.customer.id = :customerId and b.status = com.eventhub.bookings.BookingStatus.CONFIRMED
 			and p.startsAt > :now
-			order by p.startsAt, b.createdAt""",
+			order by p.startsAt, b.createdAt, b.id""",
 			countQuery = """
 			select count(b) from Booking b
 			where b.customer.id = :customerId and b.status = com.eventhub.bookings.BookingStatus.CONFIRMED
@@ -47,7 +51,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 			select b from Booking b join fetch b.performance p join fetch p.event join fetch p.venue
 			where b.customer.id = :customerId and b.status = com.eventhub.bookings.BookingStatus.CONFIRMED
 			and p.startsAt <= :now
-			order by p.startsAt desc, b.createdAt desc""",
+			order by p.startsAt desc, b.createdAt desc, b.id desc""",
 			countQuery = """
 			select count(b) from Booking b
 			where b.customer.id = :customerId and b.status = com.eventhub.bookings.BookingStatus.CONFIRMED
@@ -58,7 +62,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 	@Query(value = """
 			select b from Booking b join fetch b.performance p join fetch p.event join fetch p.venue
 			where b.customer.id = :customerId and b.status = com.eventhub.bookings.BookingStatus.CANCELLED
-			order by b.cancelledAt desc, b.createdAt desc""",
+			order by b.cancelledAt desc, b.createdAt desc, b.id desc""",
 			countQuery = """
 			select count(b) from Booking b
 			where b.customer.id = :customerId and b.status = com.eventhub.bookings.BookingStatus.CANCELLED""")

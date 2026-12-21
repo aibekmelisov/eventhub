@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -40,9 +41,10 @@ import org.springframework.transaction.annotation.Transactional;
  * Кабинет организатора (разделы 5 и 6, «Правила организатора»). Организатор видит и меняет только свои события:
  * чужое событие или показ — 404, как несуществующие.
  * <p>
- * Каждое изменение — одна транзакция IMMEDIATE: проверка «есть билеты» и само изменение идут внутри неё.
- * Бронь тоже транзакция IMMEDIATE, поэтому вклиниться между проверкой и изменением она не может —
+ * Каждое изменение — одна транзакция, и первым запросом она блокирует нужные строки (SELECT … FOR UPDATE).
+ * Бронь блокирует ту же строку показа, поэтому вклиниться между проверкой «есть билеты» и изменением она не может —
  * она ждёт, пока эта транзакция зафиксируется, и уже видит новое состояние показа.
+ * Порядок блокировок везде один: событие → показы (по id) → зал.
  */
 @Service
 @PreAuthorize("hasRole('ORGANIZER')")
@@ -76,14 +78,14 @@ public class OrganizerService {
 
 	@Transactional(readOnly = true)
 	public PageResponse<OrganizerEventView> events(UUID organizerId, int page, int limit) {
-		Page<Event> found = events.findByOrganizerIdOrderByCreatedAtDesc(organizerId, PageRequest.of(page - 1, limit));
+		Page<Event> found = events.findByOrganizerIdOrderByCreatedAtDescIdDesc(organizerId, PageRequest.of(page - 1, limit));
 		return new PageResponse<>(views.events(found.getContent()), found.getTotalElements(), page, limit);
 	}
 
 	/** Залы для формы показа: организатор выбирает зал, а время вводит в его часовом поясе (раздел 7). */
 	@Transactional(readOnly = true)
 	public List<VenueSummary> venues() {
-		return venues.findAllByOrderByCityAscNameAsc().stream().map(VenueSummary::of).toList();
+		return venues.findAllByOrderByCityAscNameAscIdAsc().stream().map(VenueSummary::of).toList();
 	}
 
 	/** Новое событие — всегда черновик: опубликовать можно только после показов и цен. */
@@ -98,6 +100,10 @@ public class OrganizerService {
 	@Transactional
 	public OrganizerEventView updateEvent(UUID organizerId, UUID eventId, EventPatch body) {
 		Event event = ownedEvent(organizerId, eventId);
+		if (body.published() != null) {
+			// Брони, переносы и цены показов ждут: иначе они проскочили бы между проверками ниже и публикацией.
+			performances.findByEventIdForUpdate(eventId);
+		}
 		if (body.title() != null) {
 			event.setTitle(body.title().trim());
 		}
@@ -196,7 +202,8 @@ public class OrganizerService {
 
 	@Transactional(readOnly = true)
 	public PerformanceSales sales(UUID organizerId, UUID performanceId) {
-		Performance performance = ownedPerformance(organizerId, performanceId);
+		// Только чтение: блокировка не нужна, иначе отчёт задерживал бы брони.
+		Performance performance = owned(performances.findById(performanceId), organizerId);
 		List<Ticket> all = tickets.findByPerformanceWithSeats(performanceId);
 		List<Ticket> active = all.stream().filter(ticket -> ticket.getStatus() == TicketStatus.ACTIVE).toList();
 		Map<UUID, List<Ticket>> byBooking = all.stream().collect(Collectors.groupingBy(ticket -> ticket.getBooking().getId()));
@@ -236,20 +243,26 @@ public class OrganizerService {
 				booking.getTotalCents(), booking.getCreatedAt(), booking.getCancelledAt(), seats);
 	}
 
+	/** Своё событие под блокировкой строки. */
 	private Event ownedEvent(UUID organizerId, UUID eventId) {
-		return events.findById(eventId)
+		return events.findByIdForUpdate(eventId)
 				.filter(event -> event.getOrganizer().getId().equals(organizerId))
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Event not found"));
 	}
 
+	/** Свой показ под блокировкой строки. */
 	private Performance ownedPerformance(UUID organizerId, UUID performanceId) {
-		return performances.findById(performanceId)
-				.filter(performance -> performance.getEvent().getOrganizer().getId().equals(organizerId))
+		return owned(performances.findByIdForUpdate(performanceId), organizerId);
+	}
+
+	private static Performance owned(Optional<Performance> found, UUID organizerId) {
+		return found.filter(performance -> performance.getEvent().getOrganizer().getId().equals(organizerId))
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Performance not found"));
 	}
 
+	/** Зал для показа: до конца транзакции его нельзя удалить. */
 	private Venue venue(UUID venueId) {
-		return venues.findById(venueId).orElseThrow(() -> ApiException.invalidField("venueId", "venue not found"));
+		return venues.findByIdForShare(venueId).orElseThrow(() -> ApiException.invalidField("venueId", "venue not found"));
 	}
 
 	/** Начало показа — в будущем, с точностью до секунды, как хранится в базе. */

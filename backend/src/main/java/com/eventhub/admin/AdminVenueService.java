@@ -12,6 +12,7 @@ import com.eventhub.bookings.TicketRepository;
 import com.eventhub.common.ApiException;
 import com.eventhub.common.DatabaseErrors;
 import com.eventhub.common.PageResponse;
+import com.eventhub.performances.Performance;
 import com.eventhub.performances.PerformanceRepository;
 import com.eventhub.performances.Seat;
 import com.eventhub.performances.SeatRepository;
@@ -29,8 +30,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Залы, зоны и места (раздел 5, кабинет администратора). Каждое изменение — одна транзакция IMMEDIATE:
- * проверка «есть билеты» и удаление внутри неё, поэтому бронь не вклинится между ними.
+ * Залы, зоны и места (раздел 5, кабинет администратора). Каждое изменение — одна транзакция с блокировкой строк:
+ * удаление зала блокирует зал и его показы, удаление места — само место, поэтому бронь не вклинится между
+ * проверкой «есть билеты» и удалением.
  */
 @Service
 @PreAuthorize("hasRole('ADMIN')")
@@ -55,7 +57,7 @@ public class AdminVenueService {
 
 	@Transactional(readOnly = true)
 	public PageResponse<AdminVenueView> venues(int page, int limit) {
-		Page<Venue> found = venues.findAllByOrderByCityAscNameAsc(PageRequest.of(page - 1, limit));
+		Page<Venue> found = venues.findAllByOrderByCityAscNameAscIdAsc(PageRequest.of(page - 1, limit));
 		return new PageResponse<>(views(found.getContent()), found.getTotalElements(), page, limit);
 	}
 
@@ -68,7 +70,7 @@ public class AdminVenueService {
 
 	@Transactional
 	public AdminVenueView updateVenue(UUID venueId, VenuePatch body) {
-		Venue venue = venue(venueId);
+		Venue venue = venueForUpdate(venueId);
 		if (body.name() != null) {
 			venue.setName(body.name().trim());
 		}
@@ -91,12 +93,13 @@ public class AdminVenueService {
 	 */
 	@Transactional
 	public void deleteVenue(UUID venueId) {
-		Venue venue = venue(venueId);
+		Venue venue = venueForUpdate(venueId);
+		List<Performance> venuePerformances = performances.findByVenueIdForUpdate(venueId); // дождаться начатых броней и не пустить новые
 		if (tickets.existsByVenueId(venueId)) {
 			throw hasTickets("This venue has tickets and cannot be deleted");
 		}
 		zonePrices.deleteByVenueId(venueId);
-		performances.deleteByVenueId(venueId);
+		performances.deleteAll(venuePerformances); // уходит в базу перед следующим запросом: он делает flush
 		seats.deleteByVenueId(venueId);
 		zones.deleteByVenueId(venueId);
 		venues.delete(venue);
@@ -104,20 +107,20 @@ public class AdminVenueService {
 
 	@Transactional
 	public AdminVenueView addZone(UUID venueId, ZoneRequest body) {
-		Venue venue = venue(venueId);
+		Venue venue = venueForShare(venueId);
 		zones.save(new SeatingZone(venue, body.name().trim(), body.sortOrder() == null ? 0 : body.sortOrder()));
 		return view(venue);
 	}
 
 	/**
-	 * Добавить места в зону. Ряд и номер уникальны в пределах зала (UNIQUE в schema.sql): дубль — 400, а не 500.
+	 * Добавить места в зону. Ряд и номер уникальны в пределах зала (UNIQUE в V1__schema.sql): дубль — 400, а не 500.
 	 * Дубли ищем до вставки; если параллельный запрос успел вставить то же место, сработает индекс — тоже 400.
 	 */
 	@Transactional
 	public AdminVenueView addSeats(UUID zoneId, SeatsRequest body) {
 		SeatingZone zone = zones.findById(zoneId)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Zone not found"));
-		Venue venue = zone.getVenue();
+		Venue venue = venueForShare(zone.getVenue().getId()); // пока идёт вставка, зал не удалят
 		Set<String> taken = seats.findLabelsByVenueId(venue.getId()).stream()
 				.map(row -> key((String) row[0], (Integer) row[1]))
 				.collect(Collectors.toSet());
@@ -151,7 +154,7 @@ public class AdminVenueService {
 	/** Удалить место, если на него нет ни одного билета (любого): отменённый билет тоже хранит историю. */
 	@Transactional
 	public void deleteSeat(UUID seatId) {
-		Seat seat = seats.findById(seatId)
+		Seat seat = seats.findByIdForUpdate(seatId)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Seat not found"));
 		if (tickets.existsBySeatId(seatId)) {
 			throw hasTickets("This seat has tickets and cannot be deleted");
@@ -191,9 +194,16 @@ public class AdminVenueService {
 		}).toList();
 	}
 
-	private Venue venue(UUID venueId) {
-		return venues.findById(venueId)
-				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Venue not found"));
+	private Venue venueForUpdate(UUID venueId) {
+		return venues.findByIdForUpdate(venueId).orElseThrow(AdminVenueService::venueNotFound);
+	}
+
+	private Venue venueForShare(UUID venueId) {
+		return venues.findByIdForShare(venueId).orElseThrow(AdminVenueService::venueNotFound);
+	}
+
+	private static ApiException venueNotFound() {
+		return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Venue not found");
 	}
 
 	/** Часовой пояс зала — идентификатор IANA, по которому Java умеет переводить время: иначе 400. */

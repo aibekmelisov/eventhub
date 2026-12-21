@@ -39,7 +39,7 @@ public class AdminService {
 	/** Скрытое событие пропадает из каталога и не бронируется; уже купленные билеты остаются в силе. */
 	@Transactional
 	public AdminEventView setHidden(UUID eventId, boolean hidden) {
-		Event event = events.findById(eventId)
+		Event event = events.findByIdForUpdate(eventId)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Event not found"));
 		event.setHiddenByAdmin(hidden);
 		return AdminEventView.of(event);
@@ -49,8 +49,8 @@ public class AdminService {
 	public PageResponse<AdminUserView> users(Role role, int page, int limit) {
 		PageRequest pageable = PageRequest.of(page - 1, limit);
 		Page<User> found = role == null
-				? users.findAllByOrderByCreatedAtDesc(pageable)
-				: users.findByRoleOrderByCreatedAtDesc(role, pageable);
+				? users.findAllByOrderByCreatedAtDescIdDesc(pageable)
+				: users.findByRoleOrderByCreatedAtDescIdDesc(role, pageable);
 		return new PageResponse<>(found.map(AdminUserView::of).getContent(), found.getTotalElements(), page, limit);
 	}
 
